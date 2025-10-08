@@ -96,9 +96,9 @@ All systems verified and working:
 ```bash
 # Virtual environment activation
 ✅ venv activates correctly
-✅ python points to: /Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List/venv/bin/python
-✅ pip points to: /Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List/venv/bin/pip
-✅ uvicorn points to: /Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List/venv/bin/uvicorn
+✅ python points to: <Project Directory>/bin/python
+✅ pip points to: <Project Directory>/bin/pip
+✅ uvicorn points to: <Project Directory>/bin/uvicorn
 
 # Python compilation
 ✅ All Python files compile successfully
