@@ -63,7 +63,7 @@ MONGODB_DB_NAME=todo_app
 
 ```bash
 # Navigate to project directory
-cd "/Users/davidnwankwo/Documents/Notes/ASU_Revature/To-Do List/To_do_List"
+cd "<Project Directory>"
 
 # Activate virtual environment
 source venv/bin/activate
@@ -76,7 +76,7 @@ pip install -r requirements.txt
 
 ```bash
 # Make sure you're in the project directory and venv is activated
-cd "/Users/davidnwankwo/Documents/Notes/ASU_Revature/To-Do List/To_do_List"
+cd "<Project Directory>"
 source venv/bin/activate
 
 # Run the server
