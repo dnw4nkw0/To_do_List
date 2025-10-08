@@ -1,3 +1,4 @@
+<!--
 # Directory Refactoring Summary 🔄
 
 ## What Was Done
@@ -148,3 +149,4 @@ uvicorn app.Main:app --reload
 **Refactored on:** October 8, 2024
 **Status:** ✅ Complete and Verified
 
+-->

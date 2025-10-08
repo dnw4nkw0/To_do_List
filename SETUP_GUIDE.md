@@ -1,3 +1,5 @@
+<!--
+
 # Quick Setup Guide 🚀
 
 Follow these steps to get your To-Do API running:
@@ -157,3 +159,4 @@ When everything is working:
 
 **Need Help?** Check the main README.md for more details!
 
+-->
