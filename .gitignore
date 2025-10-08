@@ -44,3 +44,7 @@ dist/
 build/
 *.egg-info/
 
+# Documentation files
+REFACTOR_SUMMARY.md
+SETUP_GUIDE.md
+
