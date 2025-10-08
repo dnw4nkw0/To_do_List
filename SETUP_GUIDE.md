@@ -67,7 +67,7 @@ Follow these steps to get your To-Do API running:
 
 ```bash
 # Navigate to project directory
-cd "/Users/davidnwankwo/Documents/Notes/ASU_Revature/To-Do List/To_do_List"
+cd "<Project Directory>"
 
 # Activate virtual environment
 source venv/bin/activate
@@ -86,7 +86,7 @@ Open your browser and go to:
 ### Option 2: Use the Test Script
 In a new terminal (keep the server running):
 ```bash
-cd "/Users/davidnwankwo/Documents/Notes/ASU_Revature/To-Do List/To_do_List"
+cd "<Project Directory>"
 source venv/bin/activate
 pip install requests  # if not already installed
 python test_api.py

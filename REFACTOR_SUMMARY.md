@@ -63,8 +63,8 @@ ASU_Revature/
 
 ### 2. Virtual Environment Path Updates
 Updated paths in 15 files from:
-- **Old:** `/Users/davidnwankwo/Documents/Notes/ASU_Revature/To-Do List/To_do_List/venv`
-- **New:** `/Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List/venv`
+- **Old:** `<Project Directory>`
+- **New:** `<Project Directory>`
 
 Files updated:
 - `venv/bin/activate`
@@ -117,14 +117,14 @@ All systems verified and working:
 ## New Working Directory
 
 ```bash
-cd "/Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List"
+cd "<Project Directory>"
 ```
 
 ## How to Use
 
 ### Activate Virtual Environment
 ```bash
-cd "/Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List"
+cd "<Project Directory>"
 source venv/bin/activate
 ```
 
