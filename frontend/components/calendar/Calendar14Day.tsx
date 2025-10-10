@@ -129,7 +129,7 @@ export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }:
 
     // If same month, show: "Oct 1st - 14th, 2025"
     if (startMonth === endMonth) {
-      return `${startMonth} ${startDay} - ${endDay}, ${year}`;
+      return `${startMonth} ${startDay} - ${endMonth} ${endDay}, ${year}`;
     }
     // If different months, show: "Sep 25th - Oct 8th, 2025"
     return `${startMonth} ${startDay} - ${endMonth} ${endDay}, ${year}`;
@@ -235,59 +235,60 @@ export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }:
 
   return (
     <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)' }}>
-      {/* Header with Navigation */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--foreground)' }}>
-            {getDateRangeDisplay()}
-          </h2>
-          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--gray-600)' }}>
-            14-Day View
-          </p>
-        </div>
+      {/* Header with Date Range Navigation */}
+      <div className="flex items-center justify-end gap-2 sm:gap-3 mb-6">
+        {/* Previous Button */}
+        <button
+          onClick={handlePrevious}
+          className="p-2 sm:p-2.5 rounded-lg transition-colors flex-shrink-0"
+          style={{ 
+            color: 'var(--foreground)',
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-200)'}
+          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+          title="Previous 14 days"
+        >
+          <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
         
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handlePrevious}
-            className="p-2 rounded-lg transition-colors"
-            style={{ 
-              color: 'var(--foreground)',
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-200)'}
-            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-            title="Previous 14 days"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          
-          <button
-            onClick={handleToday}
-            className="px-4 py-2 text-sm font-medium rounded-lg transition-colors"
-            style={{
-              background: 'linear-gradient(135deg, var(--primary), var(--accent))',
-              color: 'white'
-            }}
-          >
-            Today
-          </button>
-          
-          <button
-            onClick={handleNext}
-            className="p-2 rounded-lg transition-colors"
-            style={{ 
-              color: 'var(--foreground)',
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-200)'}
-            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-            title="Next 14 days"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-        </div>
+        {/* Date Range Button - Click to return to Today */}
+        <button
+          onClick={handleToday}
+          className="px-4 sm:px-6 py-2.5 sm:py-3 rounded-lg transition-all hover:opacity-90 hover:scale-105 flex-shrink-0"
+          style={{
+            background: 'linear-gradient(135deg, var(--primary), var(--accent))',
+            color: 'white',
+            boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
+          }}
+          title="Click to jump to today"
+        >
+          <div className="flex flex-col items-center">
+            <span className="text-sm sm:text-base font-bold tracking-wide">
+              {getDateRangeDisplay()}
+            </span>
+            <span className="text-[10px] sm:text-xs font-normal opacity-90 mt-0.5">
+              Click for Today
+            </span>
+          </div>
+        </button>
+        
+        {/* Next Button */}
+        <button
+          onClick={handleNext}
+          className="p-2 sm:p-2.5 rounded-lg transition-colors flex-shrink-0"
+          style={{ 
+            color: 'var(--foreground)',
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-200)'}
+          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+          title="Next 14 days"
+        >
+          <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </div>
 
       {/* Calendar Grid - Responsive: 2 cols mobile, 3 tablet, 4 md, 7 desktop */}
