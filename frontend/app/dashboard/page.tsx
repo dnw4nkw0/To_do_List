@@ -22,6 +22,7 @@ import SearchBar from '@/components/search/SearchBar';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
 import Terminal from '@/components/magicui/terminal';
+import Highlighter from '@/components/magicui/highlighter';
 import type { CalendarDay, UserStats, Todo, Label } from '@/types';
 import { getUserStats, getLabels, checkPasswordRequirements } from '@/lib/api/client';
 import apiClient from '@/lib/api/client';
@@ -394,11 +395,13 @@ function DashboardPage() {
           <div className="flex items-center justify-between">
             {/* Title Section */}
             <div>
-              <h1 className="text-3xl font-bold" style={{ color: 'var(--foreground)' }}>
+              <h1 className="text-4xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
                 🌌 To-Do List
               </h1>
-              <p className="mt-1 text-sm font-medium" style={{ color: 'var(--gray-600)' }}>
-                Welcome back, <span className="font-bold" style={{ color: 'var(--primary)' }}>
+              <p className="mt-1 text-xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
+                <Highlighter action="highlight" color="var(--primary)">
+                  Welcome back
+                </Highlighter>, <span style={{ color: 'var(--primary)' }}>
                   {user?.full_name || user?.username}
                 </span>! ✨
               </p>
@@ -619,7 +622,7 @@ Happy organizing! 📝✨`}
                     <div style={{ background: 'var(--card-bg)' }}>
                       {/* Header */}
                       <div className="px-6 py-4 border-b" style={{ borderColor: 'var(--border)' }}>
-                        <h2 className="text-2xl font-bold" style={{ color: 'var(--foreground)' }}>
+                        <h2 className="text-2xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
                           📋 To-Do List
                         </h2>
                         <p className="text-sm mt-1" style={{ color: 'var(--gray-600)' }}>

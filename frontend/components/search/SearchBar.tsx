@@ -197,7 +197,7 @@ export default function SearchBar({
             <li>• Search by task title or description</li>
             <li>• Search by label name</li>
             <li>• Search by date (e.g., "2024-01-15")</li>
-            <li>• Search by status ("pending", "in_progress", "completed")</li>
+            <li>• Search by status: "done", "todo", "working" (aliases supported)</li>
           </ul>
         </div>
       )}

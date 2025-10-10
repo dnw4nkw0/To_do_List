@@ -340,4 +340,25 @@ body {
     outline: none;
     box-shadow: 0 0 0 2px var(--ring), 0 0 0 4px var(--background);
   }
+  
+  /* Custom Font Classes */
+  
+  /* Lexend Deca - Calm & Expressive Base Font */
+  .font-lexend {
+    font-family: var(--font-lexend);
+  }
+  
+  /* Modak Font - Playful & Expressive Display Font (for headers) */
+  .font-modak {
+    font-family: var(--font-modak);
+  }
+  
+  /* Text Highlight Effect */
+  .highlight-text {
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+  }
 }

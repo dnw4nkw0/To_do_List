@@ -375,6 +375,7 @@ export default function AddTaskModal({ isOpen, onClose, onTaskCreated, defaultDu
                 {PRIORITY_OPTIONS.map((priority) => (
                   <RippleButton
                     key={priority.value}
+                    type="button"
                     onClick={() => setFormData({ ...formData, priority: priority.value })}
                     className="px-4 py-2 rounded-lg font-medium transition-all text-sm"
                     style={{

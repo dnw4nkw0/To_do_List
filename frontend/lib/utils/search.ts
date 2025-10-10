@@ -16,6 +16,7 @@ const escapeRegex = (str: string): string => {
 
 /**
  * Normalize string for case-insensitive comparison
+ * Converts to lowercase and trims whitespace for consistent matching
  */
 const normalize = (str: string | undefined | null): string => {
   if (!str) return '';
@@ -23,10 +24,56 @@ const normalize = (str: string | undefined | null): string => {
 };
 
 /**
- * Search tasks by multiple criteria
+ * Status Aliases Mapping
+ * Maps user-friendly search terms to internal status values
+ * Supports case-insensitive matching for better UX
+ */
+const STATUS_ALIASES: Record<string, string[]> = {
+  'completed': ['completed', 'done', 'finished', 'complete'],
+  'pending': ['pending', 'todo', 'not started', 'waiting'],
+  'in_progress': ['in_progress', 'in progress', 'working', 'active', 'started'],
+  'cancelled': ['cancelled', 'canceled', 'stopped', 'abandoned']
+};
+
+/**
+ * Check if query matches task status using aliases
+ * Supports flexible status search with common English terms
  * 
- * @param tasks - Array of tasks to search
- * @param query - Search query string (pre-sanitized)
+ * @param taskStatus - The actual task status from database
+ * @param query - The normalized search query
+ * @returns True if query matches status or any of its aliases
+ */
+const matchesStatus = (taskStatus: string, query: string): boolean => {
+  const normalizedStatus = normalize(taskStatus);
+  
+  // Direct status match
+  if (normalizedStatus.includes(query)) {
+    return true;
+  }
+  
+  // Check aliases for each status type
+  for (const [status, aliases] of Object.entries(STATUS_ALIASES)) {
+    if (normalizedStatus === status) {
+      // If task has this status, check if query matches any alias
+      return aliases.some(alias => 
+        alias.includes(query) || query.includes(alias)
+      );
+    }
+  }
+  
+  return false;
+};
+
+/**
+ * Search tasks by multiple criteria with robust matching
+ * 
+ * Performance: Uses compiled regex and optimized filtering
+ * Security: Escapes regex special characters to prevent ReDoS
+ * Consistency: Normalizes all comparisons for case-insensitive matching
+ * Resilience: Fallback to string matching if regex fails
+ * 
+ * @param tasks - Array of tasks to search through
+ * @param query - Search query string (pre-sanitized in SearchBar component)
  * @param labels - Array of available labels for label name matching
  * @returns Filtered array of tasks matching the search query
  */
@@ -35,6 +82,7 @@ export const searchTasks = (
   query: string,
   labels: Label[]
 ): Todo[] => {
+  // Empty query returns all tasks (optimization)
   if (!query || !query.trim()) {
     return tasks;
   }
@@ -42,21 +90,24 @@ export const searchTasks = (
   const normalizedQuery = normalize(query);
   const escapedQuery = escapeRegex(normalizedQuery);
   
-  // Security: Compile regex once for performance and safety
+  // Security: Compile regex once for performance and to prevent ReDoS attacks
   let searchRegex: RegExp;
   try {
     searchRegex = new RegExp(escapedQuery, 'i');
   } catch (e) {
-    // Invalid regex, fallback to exact string matching
-    console.warn('Invalid search pattern:', e);
+    // Resilience: Invalid regex fallback to exact string matching
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('Invalid search pattern, using fallback:', e);
+    }
     return tasks.filter(task => 
       normalize(task.title).includes(normalizedQuery) ||
       normalize(task.description).includes(normalizedQuery)
     );
   }
 
+  // Filter tasks using multiple search criteria
   return tasks.filter(task => {
-    // 1. Search in title
+    // 1. Search in title (highest priority)
     if (searchRegex.test(normalize(task.title))) {
       return true;
     }
@@ -66,8 +117,8 @@ export const searchTasks = (
       return true;
     }
 
-    // 3. Search in status
-    if (searchRegex.test(normalize(task.status))) {
+    // 3. Search in status with alias support
+    if (matchesStatus(task.status, normalizedQuery)) {
       return true;
     }
 

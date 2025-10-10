@@ -6,13 +6,22 @@
  */
 
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Lexend_Deca, Modak } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import ErrorBoundary from '@/components/errors/ErrorBoundary';
 
-const inter = Inter({ subsets: ['latin'] });
+const lexendDeca = Lexend_Deca({ 
+  subsets: ['latin'],
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-lexend',
+});
+const modak = Modak({ 
+  weight: '400',
+  subsets: ['latin'],
+  variable: '--font-modak',
+});
 
 export const metadata: Metadata = {
   title: 'To-Do List App - Organize Your Tasks',
@@ -27,7 +36,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={inter.className}>
+      <body className={`${lexendDeca.className} ${modak.variable}`}>
         <ErrorBoundary>
           <ThemeProvider>
             <AuthProvider>

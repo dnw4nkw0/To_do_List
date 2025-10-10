@@ -202,7 +202,12 @@ export default function ListView() {
     );
   }
 
-  if (groupedTasks.length === 0) {
+  // Check if there are no tasks at all (not just filtered out)
+  const hasNoTasksAtAll = allTasks.length === 0 && !isLoading;
+  const hasNoSearchResults = allTasks.length > 0 && groupedTasks.length === 0 && searchQuery;
+
+  // Show "No Tasks Yet" only when there are truly no tasks at all
+  if (hasNoTasksAtAll) {
     return (
       <div className="rounded-xl shadow-lg p-12 text-center" style={{ background: 'var(--card-bg)', border: `1px solid var(--border)` }}>
         <svg className="w-16 h-16 mx-auto mb-4" fill="none" stroke="var(--gray-400)" viewBox="0 0 24 24">
@@ -216,7 +221,7 @@ export default function ListView() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Search Bar */}
+      {/* Search Bar - Always Visible */}
       <div>
         <SearchBar onSearchChange={setSearchQuery} />
         {searchQuery && (
@@ -226,6 +231,78 @@ export default function ListView() {
         )}
       </div>
 
+      {/* No Search Results Warning */}
+      {hasNoSearchResults && (
+        <div 
+          className="rounded-xl shadow-lg p-8 text-center"
+          style={{ 
+            background: 'var(--card-bg)', 
+            border: `2px solid var(--error)`,
+          }}
+        >
+          <div className="flex flex-col items-center gap-4">
+            <div 
+              className="w-16 h-16 rounded-full flex items-center justify-center"
+              style={{ background: 'var(--error-light)' }}
+            >
+              <svg 
+                className="w-8 h-8" 
+                fill="none" 
+                stroke="var(--error)" 
+                viewBox="0 0 24 24"
+              >
+                <path 
+                  strokeLinecap="round" 
+                  strokeLinejoin="round" 
+                  strokeWidth={2} 
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" 
+                />
+              </svg>
+            </div>
+            
+            <div>
+              <h3 
+                className="text-xl font-semibold mb-2" 
+                style={{ color: 'var(--foreground)' }}
+              >
+                No Results Found
+              </h3>
+              <p 
+                className="text-sm mb-4" 
+                style={{ color: 'var(--gray-600)' }}
+              >
+                No tasks match your search query: <span className="font-semibold" style={{ color: 'var(--foreground)' }}>"{searchQuery}"</span>
+              </p>
+              <div 
+                className="text-xs p-3 rounded-lg" 
+                style={{ background: 'var(--gray-100)', color: 'var(--gray-700)' }}
+              >
+                <p className="font-semibold mb-2">💡 Search Tips:</p>
+                <ul className="text-left space-y-1 ml-4">
+                  <li>• Try different keywords</li>
+                  <li>• Check spelling</li>
+                  <li>• Use fewer words</li>
+                  <li>• Search by label names or dates</li>
+                  <li>• <span className="font-semibold">Status aliases:</span> "done", "finished" (completed); "todo", "waiting" (pending); "working", "active" (in progress)</li>
+                </ul>
+              </div>
+            </div>
+            
+            <button
+              onClick={() => setSearchQuery('')}
+              className="px-4 py-2 rounded-lg font-medium transition-all hover:opacity-90"
+              style={{
+                background: 'var(--accent)',
+                color: 'white'
+              }}
+            >
+              Clear Search
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Task Groups */}
       {groupedTasks.map((group) => (
         <div 
           key={group.date} 
