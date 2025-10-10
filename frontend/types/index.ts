@@ -1,0 +1,352 @@
+/**
+ * Type Definitions for To-Do List Application
+ * ============================================
+ * Central type definitions for the entire frontend application.
+ * Ensures type safety across components and API calls.
+ */
+
+// ============================================================================
+// ENUMERATIONS
+// ============================================================================
+
+/**
+ * Task priority levels
+ */
+export enum TaskPriority {
+  LOW = 'low',
+  MEDIUM = 'medium',
+  HIGH = 'high',
+  URGENT = 'urgent'
+}
+
+/**
+ * Task status options
+ */
+export enum TaskStatus {
+  PENDING = 'pending',
+  IN_PROGRESS = 'in_progress',
+  COMPLETED = 'completed',
+  CANCELLED = 'cancelled'
+}
+
+// ============================================================================
+// USER TYPES
+// ============================================================================
+
+/**
+ * User registration data
+ */
+export interface UserRegister {
+  username: string;
+  email: string;
+  password: string;
+  full_name?: string;
+}
+
+/**
+ * User login credentials
+ */
+export interface UserLogin {
+  username: string;
+  password: string;
+}
+
+/**
+ * User profile data
+ */
+export interface User {
+  _id: string;
+  username: string;
+  email: string;
+  full_name?: string;
+  created_at: string;
+  is_active: boolean;
+}
+
+/**
+ * Authentication token response
+ */
+export interface AuthToken {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+}
+
+// ============================================================================
+// TODO/TASK TYPES
+// ============================================================================
+
+/**
+ * Todo item creation data
+ */
+export interface TodoCreate {
+  title: string;
+  description?: string;
+  completed?: boolean;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  due_date?: string; // ISO date string (YYYY-MM-DD)
+  tags?: string[];
+}
+
+/**
+ * Todo item update data (all fields optional)
+ */
+export interface TodoUpdate {
+  title?: string;
+  description?: string;
+  completed?: boolean;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  due_date?: string;
+  tags?: string[];
+}
+
+/**
+ * Complete todo item from API
+ */
+export interface Todo {
+  _id: string;
+  user_id: string;
+  title: string;
+  description?: string;
+  completed: boolean;
+  priority: TaskPriority;
+  status: TaskStatus;
+  due_date?: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+// ============================================================================
+// CALENDAR TYPES
+// ============================================================================
+
+/**
+ * Single day in calendar with tasks
+ */
+export interface CalendarDay {
+  date: string; // ISO date string
+  tasks: Todo[];
+  task_count: number;
+  completed_count: number;
+}
+
+/**
+ * 14-day calendar range data
+ */
+export interface CalendarRange {
+  start_date: string;
+  end_date: string;
+  days: CalendarDay[];
+  total_tasks: number;
+}
+
+// ============================================================================
+// STATISTICS TYPES
+// ============================================================================
+
+/**
+ * User task statistics
+ */
+export interface UserStats {
+  total: number;
+  completed: number;
+  pending: number;
+  completion_rate: number;
+  by_priority: {
+    [key in TaskPriority]: number;
+  };
+  by_status: {
+    [key in TaskStatus]: number;
+  };
+  overdue: number;
+  due_today: number;
+}
+
+// ============================================================================
+// API RESPONSE TYPES
+// ============================================================================
+
+/**
+ * Generic API error response
+ */
+export interface ApiError {
+  error: string;
+  message: string;
+  detail?: string;
+}
+
+/**
+ * Generic success message
+ */
+export interface ApiMessage {
+  message: string;
+  detail?: string;
+}
+
+/**
+ * Generic API response wrapper
+ */
+export interface ApiResponse<T> {
+  data?: T;
+  error?: ApiError;
+  status: number;
+}
+
+// ============================================================================
+// CONTEXT TYPES
+// ============================================================================
+
+/**
+ * Authentication context state
+ */
+export interface AuthContextType {
+  user: User | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  login: (credentials: UserLogin) => Promise<void>;
+  register: (userData: UserRegister) => Promise<void>;
+  logout: () => void;
+  refreshUser: () => Promise<void>;
+}
+
+/**
+ * Todo context state
+ */
+export interface TodoContextType {
+  todos: Todo[];
+  isLoading: boolean;
+  error: string | null;
+  fetchTodos: (filters?: TodoFilters) => Promise<void>;
+  createTodo: (todo: TodoCreate) => Promise<Todo>;
+  updateTodo: (id: string, updates: TodoUpdate) => Promise<Todo>;
+  deleteTodo: (id: string) => Promise<void>;
+  toggleComplete: (id: string) => Promise<void>;
+}
+
+// ============================================================================
+// FILTER TYPES
+// ============================================================================
+
+/**
+ * Todo list filtering options
+ */
+export interface TodoFilters {
+  completed?: boolean;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  search?: string;
+}
+
+// ============================================================================
+// COMPONENT PROP TYPES
+// ============================================================================
+
+/**
+ * Props for todo item component
+ */
+export interface TodoItemProps {
+  todo: Todo;
+  onUpdate: (id: string, updates: TodoUpdate) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onToggleComplete: (id: string) => Promise<void>;
+}
+
+/**
+ * Props for calendar day component
+ */
+export interface CalendarDayProps {
+  day: CalendarDay;
+  isToday?: boolean;
+  isSelected?: boolean;
+  onSelect: (date: string) => void;
+}
+
+/**
+ * Props for task form component
+ */
+export interface TaskFormProps {
+  initialData?: TodoUpdate;
+  onSubmit: (data: TodoCreate | TodoUpdate) => Promise<void>;
+  onCancel: () => void;
+  isEditing?: boolean;
+}
+
+// ============================================================================
+// FORM TYPES
+// ============================================================================
+
+/**
+ * Login form data
+ */
+export interface LoginFormData {
+  username: string;
+  password: string;
+}
+
+/**
+ * Registration form data
+ */
+export interface RegisterFormData {
+  username: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  full_name?: string;
+}
+
+// ============================================================================
+// UTILITY TYPES
+// ============================================================================
+
+/**
+ * Generic loading state
+ */
+export interface LoadingState {
+  isLoading: boolean;
+  error: string | null;
+}
+
+/**
+ * Pagination info
+ */
+export interface PaginationInfo {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+/**
+ * Sort options
+ */
+export interface SortOptions {
+  field: keyof Todo;
+  direction: 'asc' | 'desc';
+}
+
+/**
+ * Color scheme for priority levels
+ */
+export type PriorityColorScheme = {
+  [key in TaskPriority]: {
+    bg: string;
+    text: string;
+    border: string;
+    dot: string;
+  };
+};
+
+/**
+ * Color scheme for status
+ */
+export type StatusColorScheme = {
+  [key in TaskStatus]: {
+    bg: string;
+    text: string;
+    border: string;
+  };
+};
+

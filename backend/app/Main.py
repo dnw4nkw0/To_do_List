@@ -1,0 +1,1100 @@
+"""
+To-Do List API - Main Application
+==================================
+FastAPI application for a secure, feature-rich To-Do List with calendar view.
+
+Features:
+- User authentication with JWT
+- CRUD operations for todos
+- 14-day calendar view
+- Task prioritization and status tracking
+- Secure password handling
+- CORS support for frontend integration
+
+NIST CSF Compliance:
+- ID.AM-1: Physical devices and systems inventoried
+- PR.AC-1: Identity and credentials management
+- PR.AC-4: Access permissions managed
+- PR.AC-7: Users authenticated and authorized
+- PR.DS-1: Data-at-rest protection
+- PR.DS-2: Data-in-transit protection
+- DE.CM-1: Network monitored
+- RS.CO-3: Information shared according to response plans
+"""
+
+from fastapi import FastAPI, HTTPException, status, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.responses import JSONResponse
+from datetime import datetime, timedelta, date
+from bson import ObjectId
+from typing import List, Optional
+import os
+
+# Import local modules
+from app.database import (
+    get_todos_collection,
+    get_users_collection,
+    test_connection,
+    health_check,
+    close_connection
+)
+from app.models import (
+    TodoCreate,
+    TodoUpdate,
+    TodoResponse,
+    UserCreate,
+    UserResponse,
+    UserLogin,
+    Token,
+    MessageResponse,
+    CalendarDayResponse,
+    CalendarRangeResponse,
+    TaskPriority,
+    TaskStatus
+)
+from app.auth import (
+    hash_password,
+    authenticate_user,
+    create_access_token,
+    get_current_active_user,
+    require_resource_ownership,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    get_password_strength_score
+)
+
+
+# ============================================================================
+# APPLICATION INITIALIZATION
+# ============================================================================
+
+app = FastAPI(
+    title="To-Do List API",
+    description="A secure RESTful API for managing todo items with MongoDB and JWT authentication",
+    version="2.0.0",
+    docs_url="/docs",  # Swagger UI
+    redoc_url="/redoc",  # ReDoc
+    # NIST CSF: ID.AM-1 - Asset management
+)
+
+# ============================================================================
+# CORS CONFIGURATION
+# ============================================================================
+
+# Configure CORS for frontend communication
+# CORS (Cross-Origin Resource Sharing) allows the frontend to communicate with the backend
+# NIST CSF: PR.AC-3 - Remote access management
+
+# Get allowed origins from environment variable or use default
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,  # Frontend URLs
+    allow_credentials=True,  # Allow cookies and authentication headers
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # Allowed HTTP methods
+    allow_headers=["*"],  # Allow all headers (Authorization, Content-Type, etc.)
+    expose_headers=["*"],  # Expose all response headers to frontend
+    max_age=3600,  # Cache preflight requests for 1 hour
+)
+
+
+# ============================================================================
+# SECURITY HEADERS MIDDLEWARE
+# ============================================================================
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    """
+    Add security headers to all responses
+    
+    Headers added:
+    - X-Content-Type-Options: Prevent MIME sniffing
+    - X-Frame-Options: Prevent clickjacking
+    - X-XSS-Protection: Enable XSS filtering
+    - Strict-Transport-Security: Enforce HTTPS
+    - Content-Security-Policy: Prevent XSS and injection attacks
+    
+    NIST CSF: PR.DS-2 - Data-in-transit protection
+    """
+    response = await call_next(request)
+    
+    # Prevent MIME type sniffing
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    
+    # Prevent clickjacking attacks
+    response.headers["X-Frame-Options"] = "DENY"
+    
+    # Enable XSS protection
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    
+    # Enforce HTTPS (only in production)
+    if os.getenv("ENVIRONMENT") == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    
+    # Content Security Policy
+    response.headers["Content-Security-Policy"] = "default-src 'self'"
+    
+    # Remove server header to avoid exposing server details
+    if "server" in response.headers:
+        del response.headers["server"]
+    
+    return response
+
+
+# ============================================================================
+# STARTUP AND SHUTDOWN EVENTS
+# ============================================================================
+
+@app.on_event("startup")
+async def startup_event():
+    """
+    Initialize application on startup
+    
+    Tasks:
+    - Test MongoDB connection
+    - Initialize database indexes
+    - Display startup information
+    
+    NIST CSF: PR.IP-1 - Baseline configuration
+    """
+    print("=" * 60)
+    print("🚀 Starting To-Do List API v2.0.0")
+    print("=" * 60)
+    
+    # Test and initialize database connection
+    connection_success = test_connection()
+    
+    if connection_success:
+        print("✅ All systems ready!")
+    else:
+        print("⚠️  Warning: Database connection failed")
+        print("   The API will start but database operations will fail")
+    
+    print("=" * 60)
+    print(f"📚 API Documentation: http://127.0.0.1:8000/docs")
+    print(f"📖 Alternative Docs: http://127.0.0.1:8000/redoc")
+    print("=" * 60)
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """
+    Cleanup on application shutdown
+    
+    NIST CSF: PR.IP-3 - Configuration change control
+    """
+    print("\n" + "=" * 60)
+    print("👋 Shutting down To-Do List API...")
+    
+    # Close database connection
+    close_connection()
+    
+    print("✅ Cleanup completed")
+    print("=" * 60)
+
+
+# ============================================================================
+# ROOT AND HEALTH ENDPOINTS
+# ============================================================================
+
+@app.get(
+    "/",
+    tags=["Root"],
+    summary="API Root"
+)
+def read_root():
+    """
+    Root endpoint - API information and status
+    
+    Returns basic API information and available endpoints.
+    No authentication required.
+    """
+    return {
+        "message": "Welcome to the To-Do List API",
+        "version": "2.0.0",
+        "status": "online",
+        "features": [
+            "User Authentication (JWT)",
+            "Todo CRUD Operations",
+            "14-Day Calendar View",
+            "Task Prioritization",
+            "Secure Password Storage"
+        ],
+        "documentation": {
+            "swagger": "/docs",
+            "redoc": "/redoc"
+        },
+        "endpoints": {
+            "auth": "/api/auth",
+            "todos": "/api/todos",
+            "calendar": "/api/calendar",
+            "health": "/health"
+        }
+    }
+
+
+@app.get(
+    "/health",
+    tags=["Health"],
+    summary="Health Check"
+)
+def health_check_endpoint():
+    """
+    Health check endpoint for monitoring
+    
+    Returns:
+    - API status
+    - Database connection status
+    - Timestamp
+    
+    Used by monitoring systems and load balancers.
+    NIST CSF: DE.CM-1 - Network monitoring
+    """
+    db_health = health_check()
+    
+    return {
+        "status": "healthy" if db_health["status"] == "healthy" else "degraded",
+        "timestamp": datetime.utcnow().isoformat(),
+        "database": db_health,
+        "api": {
+            "version": "2.0.0",
+            "uptime": "operational"
+        }
+    }
+
+
+# ============================================================================
+# AUTHENTICATION ENDPOINTS
+# ============================================================================
+
+@app.post(
+    "/api/auth/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Authentication"],
+    summary="Register New User"
+)
+async def register_user(user_data: UserCreate):
+    """
+    Register a new user account
+    
+    Process:
+    1. Validate user data (Pydantic handles this)
+    2. Check if username/email already exists
+    3. Hash the password (never store plain text)
+    4. Create user in database
+    5. Return user information (excluding password)
+    
+    Password Requirements:
+    - Minimum 8 characters
+    - At least one uppercase letter
+    - At least one lowercase letter
+    - At least one digit
+    
+    NIST CSF: PR.AC-1 - Identity and credentials management
+    """
+    try:
+        users_collection = get_users_collection()
+        
+        # Check if username already exists
+        # Usernames are case-insensitive
+        existing_user = users_collection.find_one({
+            "username": user_data.username.lower()
+        })
+        
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Username already registered"
+            )
+        
+        # Check if email already exists
+        existing_email = users_collection.find_one({
+            "email": user_data.email.lower()
+        })
+        
+        if existing_email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email already registered"
+            )
+        
+        # Hash the password
+        # NIST CSF: PR.DS-1 - Data-at-rest protection
+        hashed_password = hash_password(user_data.password)
+        
+        # Create user document
+        user_doc = {
+            "username": user_data.username.lower(),
+            "email": user_data.email.lower(),
+            "full_name": user_data.full_name,
+            "hashed_password": hashed_password,
+            "created_at": datetime.utcnow(),
+            "is_active": True,
+            "last_login": None
+        }
+        
+        # Insert user into database
+        result = users_collection.insert_one(user_doc)
+        
+        # Return user response (excluding password)
+        user_doc["_id"] = str(result.inserted_id)
+        
+        return UserResponse(**user_doc)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error registering user: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error creating user account"
+        )
+
+
+@app.post(
+    "/api/auth/login",
+    response_model=Token,
+    tags=["Authentication"],
+    summary="User Login"
+)
+async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    """
+    Authenticate user and return JWT access token
+    
+    Process:
+    1. Validate credentials against database
+    2. Verify password hash
+    3. Generate JWT token
+    4. Return token to client
+    
+    The token should be included in subsequent requests:
+    Authorization: Bearer <token>
+    
+    NIST CSF: PR.AC-7 - Users authenticated
+    """
+    # Authenticate user with username and password
+    user = authenticate_user(form_data.username, form_data.password)
+    
+    if not user:
+        # Return generic error message
+        # Don't reveal whether username or password was wrong (security best practice)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    # Create JWT access token
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={
+            "sub": user.username,
+            "user_id": str(user.id)
+        },
+        expires_delta=access_token_expires
+    )
+    
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60  # Convert to seconds
+    }
+
+
+@app.get(
+    "/api/auth/me",
+    response_model=UserResponse,
+    tags=["Authentication"],
+    summary="Get Current User"
+)
+async def get_current_user_info(current_user = Depends(get_current_active_user)):
+    """
+    Get current authenticated user's information
+    
+    Requires valid JWT token in Authorization header.
+    Returns user profile information.
+    
+    NIST CSF: PR.AC-4 - Access permissions managed
+    """
+    return UserResponse(
+        _id=str(current_user.id),
+        username=current_user.username,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        created_at=current_user.created_at,
+        is_active=current_user.is_active
+    )
+
+
+@app.post(
+    "/api/auth/password-strength",
+    tags=["Authentication"],
+    summary="Check Password Strength"
+)
+async def check_password_strength(password: str):
+    """
+    Evaluate password strength and provide feedback
+    
+    Returns:
+    - score: 0-100
+    - strength: weak/medium/strong/very_strong
+    - suggestions: List of improvements
+    
+    Helps users create stronger passwords.
+    """
+    return get_password_strength_score(password)
+
+
+# ============================================================================
+# TODO CRUD ENDPOINTS
+# ============================================================================
+
+@app.post(
+    "/api/todos",
+    response_model=TodoResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Todos"],
+    summary="Create New Todo"
+)
+async def create_todo(
+    todo: TodoCreate,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Create a new todo item
+    
+    Process:
+    1. Validate todo data (Pydantic)
+    2. Add user_id to associate todo with current user
+    3. Add timestamps
+    4. Insert into database
+    5. Return created todo
+    
+    Authorization: User can only create todos for themselves
+    NIST CSF: PR.AC-4 - Access permissions managed
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Create todo document
+        todo_dict = todo.dict()
+        todo_dict["user_id"] = str(current_user.id)
+        todo_dict["created_at"] = datetime.utcnow()
+        todo_dict["updated_at"] = datetime.utcnow()
+        
+        # Convert date to datetime for MongoDB storage if present
+        if todo_dict.get("due_date"):
+            todo_dict["due_date"] = datetime.combine(
+                todo_dict["due_date"],
+                datetime.min.time()
+            )
+        
+        # Insert into database
+        result = todos_collection.insert_one(todo_dict)
+        
+        # Prepare response
+        todo_dict["_id"] = str(result.inserted_id)
+        
+        # Convert datetime back to date for response
+        if todo_dict.get("due_date"):
+            todo_dict["due_date"] = todo_dict["due_date"].date()
+        
+        return TodoResponse(**todo_dict)
+        
+    except Exception as e:
+        print(f"Error creating todo: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error creating todo: {str(e)}"
+        )
+
+
+@app.get(
+    "/api/todos",
+    response_model=List[TodoResponse],
+    tags=["Todos"],
+    summary="Get All Todos"
+)
+async def get_todos(
+    completed: Optional[bool] = None,
+    priority: Optional[TaskPriority] = None,
+    status_filter: Optional[TaskStatus] = None,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Get all todos for the current user
+    
+    Query Parameters:
+    - completed: Filter by completion status (true/false)
+    - priority: Filter by priority (low/medium/high/urgent)
+    - status_filter: Filter by status (pending/in_progress/completed/cancelled)
+    
+    Authorization: Users can only see their own todos
+    NIST CSF: PR.AC-4 - Access permissions managed
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Build query filter
+        # Always filter by user_id to ensure users only see their own todos
+        query = {"user_id": str(current_user.id)}
+        
+        if completed is not None:
+            query["completed"] = completed
+        
+        if priority is not None:
+            query["priority"] = priority.value
+        
+        if status_filter is not None:
+            query["status"] = status_filter.value
+        
+        # Fetch todos sorted by due date (ascending) and created date (descending)
+        todos = list(todos_collection.find(query).sort([
+            ("due_date", 1),
+            ("created_at", -1)
+        ]))
+        
+        # Format response
+        formatted_todos = []
+        for todo in todos:
+            todo["_id"] = str(todo["_id"])
+            
+            # Convert datetime to date for due_date
+            if todo.get("due_date"):
+                todo["due_date"] = todo["due_date"].date()
+            
+            formatted_todos.append(TodoResponse(**todo))
+        
+        return formatted_todos
+        
+    except Exception as e:
+        print(f"Error fetching todos: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching todos: {str(e)}"
+        )
+
+
+@app.get(
+    "/api/todos/{todo_id}",
+    response_model=TodoResponse,
+    tags=["Todos"],
+    summary="Get Single Todo"
+)
+async def get_todo(
+    todo_id: str,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Get a specific todo by ID
+    
+    Authorization: User can only access their own todos
+    NIST CSF: PR.AC-4 - Access permissions managed
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Validate ObjectId format
+        try:
+            object_id = ObjectId(todo_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid todo ID format"
+            )
+        
+        # Fetch todo
+        todo = todos_collection.find_one({"_id": object_id})
+        
+        if not todo:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Todo with id {todo_id} not found"
+            )
+        
+        # Verify ownership
+        require_resource_ownership(todo["user_id"], current_user)
+        
+        # Format response
+        todo["_id"] = str(todo["_id"])
+        if todo.get("due_date"):
+            todo["due_date"] = todo["due_date"].date()
+        
+        return TodoResponse(**todo)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error fetching todo: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching todo: {str(e)}"
+        )
+
+
+@app.put(
+    "/api/todos/{todo_id}",
+    response_model=TodoResponse,
+    tags=["Todos"],
+    summary="Update Todo"
+)
+async def update_todo(
+    todo_id: str,
+    todo_update: TodoUpdate,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Update an existing todo
+    
+    All fields are optional - only provided fields will be updated.
+    
+    Authorization: User can only update their own todos
+    NIST CSF: PR.AC-4 - Access permissions managed
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Validate ObjectId format
+        try:
+            object_id = ObjectId(todo_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid todo ID format"
+            )
+        
+        # Check if todo exists and verify ownership
+        existing_todo = todos_collection.find_one({"_id": object_id})
+        
+        if not existing_todo:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Todo with id {todo_id} not found"
+            )
+        
+        # Verify ownership
+        require_resource_ownership(existing_todo["user_id"], current_user)
+        
+        # Build update data
+        update_data = {k: v for k, v in todo_update.dict().items() if v is not None}
+        
+        if not update_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No fields to update"
+            )
+        
+        # Convert date to datetime if present
+        if "due_date" in update_data:
+            update_data["due_date"] = datetime.combine(
+                update_data["due_date"],
+                datetime.min.time()
+            )
+        
+        # Add updated_at timestamp
+        update_data["updated_at"] = datetime.utcnow()
+        
+        # Update in database
+        result = todos_collection.update_one(
+            {"_id": object_id},
+            {"$set": update_data}
+        )
+        
+        if result.matched_count == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Todo with id {todo_id} not found"
+            )
+        
+        # Fetch and return updated todo
+        updated_todo = todos_collection.find_one({"_id": object_id})
+        updated_todo["_id"] = str(updated_todo["_id"])
+        
+        if updated_todo.get("due_date"):
+            updated_todo["due_date"] = updated_todo["due_date"].date()
+        
+        return TodoResponse(**updated_todo)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error updating todo: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error updating todo: {str(e)}"
+        )
+
+
+@app.delete(
+    "/api/todos/{todo_id}",
+    status_code=status.HTTP_200_OK,
+    tags=["Todos"],
+    summary="Delete Todo"
+)
+async def delete_todo(
+    todo_id: str,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Delete a todo
+    
+    Authorization: User can only delete their own todos
+    NIST CSF: PR.AC-4 - Access permissions managed
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Validate ObjectId format
+        try:
+            object_id = ObjectId(todo_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid todo ID format"
+            )
+        
+        # Check if todo exists and verify ownership
+        existing_todo = todos_collection.find_one({"_id": object_id})
+        
+        if not existing_todo:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Todo with id {todo_id} not found"
+            )
+        
+        # Verify ownership
+        require_resource_ownership(existing_todo["user_id"], current_user)
+        
+        # Delete from database
+        result = todos_collection.delete_one({"_id": object_id})
+        
+        if result.deleted_count == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Todo with id {todo_id} not found"
+            )
+        
+        return {
+            "message": "Todo deleted successfully",
+            "deleted_id": todo_id
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error deleting todo: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error deleting todo: {str(e)}"
+        )
+
+
+# ============================================================================
+# CALENDAR ENDPOINTS
+# ============================================================================
+
+@app.get(
+    "/api/calendar/14-days",
+    response_model=CalendarRangeResponse,
+    tags=["Calendar"],
+    summary="Get 14-Day Calendar View"
+)
+async def get_14_day_calendar(
+    start_date: Optional[date] = None,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Get todos organized by day for a 14-day period
+    
+    Parameters:
+    - start_date: Starting date (defaults to today)
+    
+    Returns calendar view with:
+    - Date for each day
+    - Tasks for that day
+    - Task counts (total and completed)
+    
+    Used for the calendar visualization with colored dots.
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Default to today if no start date provided
+        if start_date is None:
+            start_date = date.today()
+        
+        # Calculate end date (14 days from start)
+        end_date = start_date + timedelta(days=13)
+        
+        # Convert to datetime for MongoDB query
+        start_datetime = datetime.combine(start_date, datetime.min.time())
+        end_datetime = datetime.combine(end_date, datetime.max.time())
+        
+        # Query todos in date range
+        query = {
+            "user_id": str(current_user.id),
+            "due_date": {
+                "$gte": start_datetime,
+                "$lte": end_datetime
+            }
+        }
+        
+        todos = list(todos_collection.find(query).sort("due_date", 1))
+        
+        # Organize todos by date
+        days_data = []
+        current_date = start_date
+        total_tasks = 0
+        
+        for i in range(14):
+            day_start = datetime.combine(current_date, datetime.min.time())
+            day_end = datetime.combine(current_date, datetime.max.time())
+            
+            # Filter todos for this specific day
+            day_todos = [
+                todo for todo in todos
+                if day_start <= todo.get("due_date", datetime.min) <= day_end
+            ]
+            
+            # Format todos
+            formatted_todos = []
+            completed_count = 0
+            
+            for todo in day_todos:
+                # Create a copy to avoid modifying the original
+                todo_copy = todo.copy()
+                todo_copy["_id"] = str(todo_copy["_id"])
+                if todo_copy.get("due_date"):
+                    todo_copy["due_date"] = todo_copy["due_date"].date()
+                
+                if todo_copy.get("completed"):
+                    completed_count += 1
+                
+                formatted_todos.append(TodoResponse(**todo_copy))
+            
+            # Add day data
+            days_data.append(CalendarDayResponse(
+                date=current_date.isoformat(),  # Convert date to ISO string
+                tasks=formatted_todos,
+                task_count=len(day_todos),
+                completed_count=completed_count
+            ))
+            
+            total_tasks += len(day_todos)
+            current_date += timedelta(days=1)
+        
+        return CalendarRangeResponse(
+            start_date=start_date.isoformat(),  # Convert date to ISO string
+            end_date=end_date.isoformat(),      # Convert date to ISO string
+            days=days_data,
+            total_tasks=total_tasks
+        )
+        
+    except Exception as e:
+        print(f"Error fetching calendar data: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching calendar data: {str(e)}"
+        )
+
+
+@app.get(
+    "/api/calendar/day/{date_param}",
+    response_model=CalendarDayResponse,
+    tags=["Calendar"],
+    summary="Get Tasks for Specific Day"
+)
+async def get_day_tasks(
+    date_param: date,
+    current_user = Depends(get_current_active_user)
+):
+    """
+    Get all tasks for a specific day
+    
+    Used when user clicks on a day in the calendar to expand and see details.
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        # Convert to datetime range for the entire day
+        day_start = datetime.combine(date_param, datetime.min.time())
+        day_end = datetime.combine(date_param, datetime.max.time())
+        
+        # Query todos for this day
+        query = {
+            "user_id": str(current_user.id),
+            "due_date": {
+                "$gte": day_start,
+                "$lte": day_end
+            }
+        }
+        
+        todos = list(todos_collection.find(query).sort([
+            ("completed", 1),  # Show incomplete first
+            ("priority", -1),  # Then by priority (high to low)
+            ("created_at", -1)  # Then by creation time
+        ]))
+        
+        # Format todos
+        formatted_todos = []
+        completed_count = 0
+        
+        for todo in todos:
+            # Create a copy to avoid side effects
+            todo_copy = todo.copy()
+            todo_copy["_id"] = str(todo_copy["_id"])
+            if todo_copy.get("due_date"):
+                todo_copy["due_date"] = todo_copy["due_date"].date()
+            
+            if todo_copy.get("completed"):
+                completed_count += 1
+            
+            formatted_todos.append(TodoResponse(**todo_copy))
+        
+        return CalendarDayResponse(
+            date=date_param.isoformat(),  # Convert date to ISO string
+            tasks=formatted_todos,
+            task_count=len(todos),
+            completed_count=completed_count
+        )
+        
+    except Exception as e:
+        print(f"Error fetching day tasks: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching day tasks: {str(e)}"
+        )
+
+
+# ============================================================================
+# STATISTICS ENDPOINTS
+# ============================================================================
+
+@app.get(
+    "/api/stats/summary",
+    tags=["Statistics"],
+    summary="Get User Statistics"
+)
+async def get_user_stats(current_user = Depends(get_current_active_user)):
+    """
+    Get statistics about user's todos
+    
+    Returns:
+    - Total tasks
+    - Completed tasks
+    - Pending tasks
+    - Completion rate
+    - Tasks by priority
+    - Tasks by status
+    - Overdue tasks
+    """
+    try:
+        todos_collection = get_todos_collection()
+        
+        user_query = {"user_id": str(current_user.id)}
+        
+        # Basic counts
+        total = todos_collection.count_documents(user_query)
+        completed = todos_collection.count_documents({**user_query, "completed": True})
+        pending = todos_collection.count_documents({**user_query, "completed": False})
+        
+        # Priority counts
+        priority_counts = {}
+        for priority in TaskPriority:
+            count = todos_collection.count_documents({
+                **user_query,
+                "priority": priority.value
+            })
+            priority_counts[priority.value] = count
+        
+        # Status counts
+        status_counts = {}
+        for task_status in TaskStatus:
+            count = todos_collection.count_documents({
+                **user_query,
+                "status": task_status.value
+            })
+            status_counts[task_status.value] = count
+        
+        # Overdue tasks (past due date and not completed)
+        overdue = todos_collection.count_documents({
+            **user_query,
+            "completed": False,
+            "due_date": {"$lt": datetime.utcnow()}
+        })
+        
+        # Tasks due today
+        today_start = datetime.combine(date.today(), datetime.min.time())
+        today_end = datetime.combine(date.today(), datetime.max.time())
+        
+        due_today = todos_collection.count_documents({
+            **user_query,
+            "due_date": {"$gte": today_start, "$lte": today_end}
+        })
+        
+        return {
+            "total": total,
+            "completed": completed,
+            "pending": pending,
+            "completion_rate": round((completed / total * 100) if total > 0 else 0, 2),
+            "by_priority": priority_counts,
+            "by_status": status_counts,
+            "overdue": overdue,
+            "due_today": due_today
+        }
+        
+    except Exception as e:
+        print(f"Error fetching stats: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching stats: {str(e)}"
+        )
+
+
+# ============================================================================
+# ERROR HANDLERS
+# ============================================================================
+
+@app.exception_handler(404)
+async def not_found_handler(request, exc):
+    """Handle 404 errors"""
+    return JSONResponse(
+        status_code=404,
+        content={
+            "error": "Not Found",
+            "message": "The requested resource was not found",
+            "path": str(request.url)
+        }
+    )
+
+
+@app.exception_handler(500)
+async def internal_error_handler(request, exc):
+    """Handle 500 errors"""
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": "Internal Server Error",
+            "message": "An unexpected error occurred",
+            "detail": "Please try again later or contact support"
+        }
+    )
+
+
+# ============================================================================
+# MAIN ENTRY POINT
+# ============================================================================
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    # Run the application
+    uvicorn.run(
+        "app.Main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,  # Auto-reload on code changes (development only)
+        log_level="info"
+    )

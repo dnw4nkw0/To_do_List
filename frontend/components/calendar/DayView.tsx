@@ -1,0 +1,265 @@
+/**
+ * Day View Component
+ * ==================
+ * Expandable view showing all tasks for a specific day.
+ * Displays tasks with checkboxes for completion toggling.
+ */
+
+'use client';
+
+import React, { useState } from 'react';
+import type { CalendarDay, Todo, TodoUpdate } from '@/types';
+import { formatDate, getRelativeDateText, isOverdue } from '@/lib/utils/dates';
+import { getPriorityColor, getStatusColor } from '@/lib/utils/colors';
+import { updateTodo, deleteTodo } from '@/lib/api/client';
+
+/**
+ * Props for DayView component
+ */
+interface DayViewProps {
+  day: CalendarDay | null;
+  onClose: () => void;
+  onTaskUpdate: () => void;
+}
+
+/**
+ * Day View Component
+ */
+export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
+  // ========== STATE ==========
+  const [updatingTasks, setUpdatingTasks] = useState<Set<string>>(new Set());
+
+  // ========== HANDLERS ==========
+
+  /**
+   * Toggle task completion
+   */
+  const handleToggleComplete = async (task: Todo) => {
+    try {
+      setUpdatingTasks(prev => new Set(prev).add(task._id));
+      
+      await updateTodo(task._id, {
+        completed: !task.completed
+      });
+      
+      // Refresh the calendar
+      onTaskUpdate();
+    } catch (error) {
+      console.error('Failed to toggle task:', error);
+    } finally {
+      setUpdatingTasks(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(task._id);
+        return newSet;
+      });
+    }
+  };
+
+  /**
+   * Delete task
+   */
+  const handleDeleteTask = async (taskId: string) => {
+    if (!confirm('Are you sure you want to delete this task?')) {
+      return;
+    }
+
+    try {
+      await deleteTodo(taskId);
+      onTaskUpdate();
+    } catch (error) {
+      console.error('Failed to delete task:', error);
+    }
+  };
+
+  // ========== RENDER ==========
+
+  if (!day) {
+    return null;
+  }
+
+  const sortedTasks = [...day.tasks].sort((a, b) => {
+    // Sort by: not completed first, then by priority, then by time
+    if (a.completed !== b.completed) {
+      return a.completed ? 1 : -1;
+    }
+    
+    const priorityOrder = ['urgent', 'high', 'medium', 'low'];
+    const aPriority = priorityOrder.indexOf(a.priority);
+    const bPriority = priorityOrder.indexOf(b.priority);
+    
+    if (aPriority !== bPriority) {
+      return aPriority - bPriority;
+    }
+    
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+  });
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="p-6 border-b border-gray-200">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900">
+                {formatDate(day.date)}
+              </h2>
+              <p className="text-sm text-gray-500 mt-1">
+                {getRelativeDateText(day.date)} • {day.task_count} task{day.task_count !== 1 ? 's' : ''}
+              </p>
+            </div>
+            
+            <button
+              onClick={onClose}
+              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Progress Bar */}
+          {day.task_count > 0 && (
+            <div className="mt-4">
+              <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+                <span>Progress</span>
+                <span className="font-medium">
+                  {day.completed_count} of {day.task_count} completed
+                </span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-green-500 h-2 rounded-full transition-all duration-300"
+                  style={{ width: `${(day.completed_count / day.task_count) * 100}%` }}
+                ></div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Task List */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {sortedTasks.length === 0 ? (
+            <div className="text-center py-12">
+              <div className="text-gray-400 mb-4">
+                <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+              </div>
+              <p className="text-gray-500 text-lg">No tasks for this day</p>
+              <p className="text-gray-400 text-sm mt-2">Add a task to get started</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {sortedTasks.map((task) => {
+                const isUpdating = updatingTasks.has(task._id);
+                const priorityColors = getPriorityColor(task.priority);
+                const statusColors = getStatusColor(task.status);
+                const taskOverdue = isOverdue(task.due_date, task.completed);
+
+                return (
+                  <div
+                    key={task._id}
+                    className={`
+                      p-4 rounded-lg border-2 transition-all
+                      ${task.completed ? 'bg-gray-50 border-gray-200 opacity-75' : 'bg-white border-gray-300'}
+                      ${taskOverdue ? 'border-red-300 bg-red-50' : ''}
+                    `}
+                  >
+                    <div className="flex items-start gap-3">
+                      {/* Checkbox */}
+                      <button
+                        onClick={() => handleToggleComplete(task)}
+                        disabled={isUpdating}
+                        className={`
+                          flex-shrink-0 mt-1 w-5 h-5 rounded border-2 flex items-center justify-center
+                          transition-all duration-200
+                          ${task.completed 
+                            ? 'bg-green-500 border-green-500' 
+                            : 'border-gray-300 hover:border-green-500'
+                          }
+                          ${isUpdating ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+                        `}
+                      >
+                        {task.completed && (
+                          <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                          </svg>
+                        )}
+                      </button>
+
+                      {/* Task Content */}
+                      <div className="flex-1 min-w-0">
+                        {/* Title */}
+                        <h3 className={`font-medium ${task.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}>
+                          {task.title}
+                        </h3>
+
+                        {/* Description */}
+                        {task.description && (
+                          <p className={`text-sm mt-1 ${task.completed ? 'text-gray-400' : 'text-gray-600'}`}>
+                            {task.description}
+                          </p>
+                        )}
+
+                        {/* Badges */}
+                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                          {/* Priority Badge */}
+                          <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${priorityColors.bg} ${priorityColors.text} ${priorityColors.border} border`}>
+                            {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
+                          </span>
+
+                          {/* Status Badge */}
+                          <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${statusColors.bg} ${statusColors.text} ${statusColors.border} border`}>
+                            {task.status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                          </span>
+
+                          {/* Overdue Badge */}
+                          {taskOverdue && (
+                            <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-700 border border-red-300">
+                              Overdue
+                            </span>
+                          )}
+
+                          {/* Tags */}
+                          {task.tags && task.tags.length > 0 && task.tags.map((tag, index) => (
+                            <span key={index} className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-purple-100 text-purple-700 border border-purple-300">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Delete Button */}
+                      <button
+                        onClick={() => handleDeleteTask(task._id)}
+                        className="flex-shrink-0 p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                        title="Delete task"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 border-t border-gray-200 bg-gray-50">
+          <button
+            onClick={onClose}
+            className="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+

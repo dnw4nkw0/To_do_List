@@ -1,0 +1,362 @@
+/**
+ * API Client Module
+ * ==================
+ * Centralized API client for all backend communication.
+ * Handles authentication, request/response formatting, and error handling.
+ * 
+ * Features:
+ * - Automatic JWT token injection
+ * - Request/response interceptors
+ * - Error handling and formatting
+ * - Type-safe API calls
+ */
+
+import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import type {
+  User,
+  UserLogin,
+  UserRegister,
+  AuthToken,
+  Todo,
+  TodoCreate,
+  TodoUpdate,
+  CalendarRange,
+  CalendarDay,
+  UserStats,
+  ApiError,
+  TodoFilters
+} from '@/types';
+
+// ============================================================================
+// CONFIGURATION
+// ============================================================================
+
+/**
+ * Base URL for the API
+ * Can be configured via environment variable
+ */
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+/**
+ * Token storage key in localStorage
+ */
+const TOKEN_KEY = 'auth_token';
+
+// ============================================================================
+// AXIOS INSTANCE
+// ============================================================================
+
+/**
+ * Create axios instance with base configuration
+ */
+const apiClient: AxiosInstance = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 10000, // 10 second timeout
+});
+
+// ============================================================================
+// REQUEST INTERCEPTOR
+// ============================================================================
+
+/**
+ * Add JWT token to requests if available
+ * This runs before every request
+ */
+apiClient.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    // Get token from localStorage
+    const token = localStorage.getItem(TOKEN_KEY);
+    
+    // Add token to Authorization header if it exists
+    if (token && config.headers) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// ============================================================================
+// RESPONSE INTERCEPTOR
+// ============================================================================
+
+/**
+ * Handle responses and errors globally
+ */
+apiClient.interceptors.response.use(
+  (response) => {
+    // Return successful response data
+    return response;
+  },
+  (error: AxiosError) => {
+    // Handle authentication errors
+    if (error.response?.status === 401) {
+      // Token expired or invalid
+      // Clear token and redirect to login
+      localStorage.removeItem(TOKEN_KEY);
+      
+      // Only redirect if not already on login page
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+        window.location.href = '/login';
+      }
+    }
+    
+    // Format error for consistent handling
+    const apiError: ApiError = {
+      error: error.response?.data?.error || 'Request failed',
+      message: error.response?.data?.message || error.message,
+      detail: error.response?.data?.detail
+    };
+    
+    return Promise.reject(apiError);
+  }
+);
+
+// ============================================================================
+// TOKEN MANAGEMENT
+// ============================================================================
+
+/**
+ * Store JWT token in localStorage
+ */
+export const setAuthToken = (token: string): void => {
+  localStorage.setItem(TOKEN_KEY, token);
+};
+
+/**
+ * Get JWT token from localStorage
+ */
+export const getAuthToken = (): string | null => {
+  return localStorage.getItem(TOKEN_KEY);
+};
+
+/**
+ * Remove JWT token from localStorage
+ */
+export const removeAuthToken = (): void => {
+  localStorage.removeItem(TOKEN_KEY);
+};
+
+/**
+ * Check if user is authenticated (has valid token)
+ */
+export const isAuthenticated = (): boolean => {
+  return !!getAuthToken();
+};
+
+// ============================================================================
+// AUTHENTICATION API
+// ============================================================================
+
+/**
+ * Register a new user
+ */
+export const register = async (userData: UserRegister): Promise<User> => {
+  const response = await apiClient.post<User>('/api/auth/register', userData);
+  return response.data;
+};
+
+/**
+ * Login user and get JWT token
+ */
+export const login = async (credentials: UserLogin): Promise<AuthToken> => {
+  // FastAPI OAuth2PasswordRequestForm expects form data, not JSON
+  const formData = new URLSearchParams();
+  formData.append('username', credentials.username);
+  formData.append('password', credentials.password);
+  
+  const response = await apiClient.post<AuthToken>('/api/auth/login', formData, {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+  });
+  
+  // Store token in localStorage
+  setAuthToken(response.data.access_token);
+  
+  return response.data;
+};
+
+/**
+ * Logout user (clear token)
+ */
+export const logout = (): void => {
+  removeAuthToken();
+};
+
+/**
+ * Get current user profile
+ */
+export const getCurrentUser = async (): Promise<User> => {
+  const response = await apiClient.get<User>('/api/auth/me');
+  return response.data;
+};
+
+/**
+ * Check password strength
+ */
+export const checkPasswordStrength = async (password: string): Promise<any> => {
+  const response = await apiClient.post('/api/auth/password-strength', null, {
+    params: { password }
+  });
+  return response.data;
+};
+
+// ============================================================================
+// TODO API
+// ============================================================================
+
+/**
+ * Get all todos for current user
+ */
+export const getTodos = async (filters?: TodoFilters): Promise<Todo[]> => {
+  const params: any = {};
+  
+  if (filters?.completed !== undefined) {
+    params.completed = filters.completed;
+  }
+  if (filters?.priority) {
+    params.priority = filters.priority;
+  }
+  if (filters?.status) {
+    params.status_filter = filters.status;
+  }
+  
+  const response = await apiClient.get<Todo[]>('/api/todos', { params });
+  return response.data;
+};
+
+/**
+ * Get a single todo by ID
+ */
+export const getTodo = async (id: string): Promise<Todo> => {
+  const response = await apiClient.get<Todo>(`/api/todos/${id}`);
+  return response.data;
+};
+
+/**
+ * Create a new todo
+ */
+export const createTodo = async (todo: TodoCreate): Promise<Todo> => {
+  const response = await apiClient.post<Todo>('/api/todos', todo);
+  return response.data;
+};
+
+/**
+ * Update an existing todo
+ */
+export const updateTodo = async (id: string, updates: TodoUpdate): Promise<{ todo: Todo }> => {
+  const response = await apiClient.put<{ todo: Todo }>(`/api/todos/${id}`, updates);
+  return response.data;
+};
+
+/**
+ * Delete a todo
+ */
+export const deleteTodo = async (id: string): Promise<void> => {
+  await apiClient.delete(`/api/todos/${id}`);
+};
+
+/**
+ * Toggle todo completion status
+ */
+export const toggleTodoComplete = async (id: string, currentStatus: boolean): Promise<{ todo: Todo }> => {
+  const response = await apiClient.put<{ todo: Todo }>(`/api/todos/${id}`, {
+    completed: !currentStatus
+  });
+  return response.data;
+};
+
+// ============================================================================
+// CALENDAR API
+// ============================================================================
+
+/**
+ * Get 14-day calendar view
+ */
+export const get14DayCalendar = async (startDate?: string): Promise<CalendarRange> => {
+  const params: any = {};
+  
+  if (startDate) {
+    params.start_date = startDate;
+  }
+  
+  const response = await apiClient.get<CalendarRange>('/api/calendar/14-days', { params });
+  return response.data;
+};
+
+/**
+ * Get tasks for a specific day
+ */
+export const getDayTasks = async (date: string): Promise<CalendarDay> => {
+  const response = await apiClient.get<CalendarDay>(`/api/calendar/day/${date}`);
+  return response.data;
+};
+
+// ============================================================================
+// STATISTICS API
+// ============================================================================
+
+/**
+ * Get user statistics
+ */
+export const getUserStats = async (): Promise<UserStats> => {
+  const response = await apiClient.get<UserStats>('/api/stats/summary');
+  return response.data;
+};
+
+// ============================================================================
+// HEALTH CHECK API
+// ============================================================================
+
+/**
+ * Check API health status
+ */
+export const checkHealth = async (): Promise<any> => {
+  const response = await apiClient.get('/health');
+  return response.data;
+};
+
+/**
+ * Get API root info
+ */
+export const getApiInfo = async (): Promise<any> => {
+  const response = await apiClient.get('/');
+  return response.data;
+};
+
+// ============================================================================
+// ERROR HANDLING UTILITIES
+// ============================================================================
+
+/**
+ * Check if error is an API error
+ */
+export const isApiError = (error: any): error is ApiError => {
+  return error && typeof error.error === 'string' && typeof error.message === 'string';
+};
+
+/**
+ * Format error message for display
+ */
+export const formatErrorMessage = (error: any): string => {
+  if (isApiError(error)) {
+    return error.detail || error.message || 'An error occurred';
+  }
+  
+  if (error instanceof Error) {
+    return error.message;
+  }
+  
+  return 'An unexpected error occurred';
+};
+
+// Export the axios instance for advanced usage
+export default apiClient;
+
