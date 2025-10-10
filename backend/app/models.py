@@ -341,10 +341,12 @@ class UserResponse(UserBase):
         id: MongoDB ObjectId as string
         created_at: Account creation timestamp
         is_active: Account active status
+        password_updated_at: Last password update timestamp
     """
     id: str = Field(..., description="User ID")
     created_at: datetime = Field(..., description="Account creation date")
     is_active: bool = Field(default=True, description="Account active status")
+    password_updated_at: Optional[datetime] = Field(None, description="Last password update timestamp")
     
     class Config:
         """Pydantic configuration"""
@@ -363,6 +365,7 @@ class UserInDB(UserBase):
     created_at: datetime
     is_active: bool = True
     last_login: Optional[datetime] = None
+    password_updated_at: Optional[datetime] = Field(None, description="Last password update timestamp")
     
     class Config:
         """Pydantic configuration"""

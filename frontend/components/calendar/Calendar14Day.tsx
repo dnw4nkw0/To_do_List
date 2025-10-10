@@ -72,8 +72,10 @@ export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }:
       const data = await getLabels();
       setLabels(data);
     } catch (err: any) {
-      console.error('Failed to load labels:', err);
-      // Don't show error to user, just fall back to no labels
+      // Silently handle label loading failure - graceful degradation
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Label loading failed (non-critical):', err.message);
+      }
     }
   };
 

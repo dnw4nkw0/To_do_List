@@ -13,10 +13,11 @@ import RippleButton from '@/components/magicui/ripple-button';
 interface HeaderMenuProps {
   onAddTask: () => void;
   onManageLabels: () => void;
+  onMyProfile: () => void;
   onLogout: () => void;
 }
 
-export default function HeaderMenu({ onAddTask, onManageLabels, onLogout }: HeaderMenuProps) {
+export default function HeaderMenu({ onAddTask, onManageLabels, onMyProfile, onLogout }: HeaderMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -145,6 +146,31 @@ export default function HeaderMenu({ onAddTask, onManageLabels, onLogout }: Head
             <div className="text-left flex-1">
               <div className="font-semibold">Labels</div>
               <div className="text-xs opacity-70">Manage custom labels</div>
+            </div>
+          </button>
+
+          {/* My Profile */}
+          <button
+            onClick={() => handleAction(onMyProfile)}
+            className="w-full px-4 py-3 flex items-center gap-3 transition-all hover:scale-[1.02]"
+            style={{
+              color: 'var(--foreground)',
+              borderBottom: '1px solid var(--border)'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--accent-light)'}
+            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+          >
+            <div 
+              className="w-10 h-10 rounded-lg flex items-center justify-center"
+              style={{ background: 'linear-gradient(135deg, #8B5CF6, #EC4899)' }}
+            >
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </div>
+            <div className="text-left flex-1">
+              <div className="font-semibold">My Profile</div>
+              <div className="text-xs opacity-70">Edit account settings</div>
             </div>
           </button>
 

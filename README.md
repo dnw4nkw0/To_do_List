@@ -20,18 +20,14 @@ This is a secure, enterprise-grade task management application built with modern
 - 📊 RESTful API with auto-generated documentation (Swagger/ReDoc)
 - 🗄️ MongoDB with optimized indexes
 - 🛡️ Security headers and CORS configuration
-- 📈 Task prioritization (Low, Medium, High, Urgent)
+- 📈 User created labels
 - ✅ Task status tracking (Pending, In Progress, Completed, Cancelled)
 - 📅 Calendar integration with due dates
 - 📊 User statistics and analytics
 
 **Frontend (Next.js + TypeScript + Tailwind CSS)**
 - 🎨 Modern, responsive UI with Tailwind CSS
-- 📆 14-day calendar view with colored priority dots:
-  - 🔴 Red: Urgent tasks
-  - 🟠 Orange: High priority
-  - 🔵 Blue: Medium priority
-  - ⚪ Gray: Low priority
+- 📆 14-day calendar view with colored label dots:
 - 🖱️ Expandable day view - click days to see all tasks
 - ☑️ Interactive checkboxes for task completion
 - 🔄 Real-time updates

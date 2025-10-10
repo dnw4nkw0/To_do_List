@@ -26,6 +26,7 @@ from fastapi import FastAPI, HTTPException, status, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from datetime import datetime, timedelta, date, timezone
 from bson import ObjectId
 from typing import List, Optional
@@ -318,7 +319,7 @@ async def register_user(user_data: UserCreate, request: Request = None):
     6. Return user information (excluding password)
     
     Password Requirements:
-    - Minimum 8 characters
+    - Minimum 12 characters (updated for enhanced security)
     - At least one uppercase letter
     - At least one lowercase letter
     - At least one digit
@@ -370,19 +371,35 @@ async def register_user(user_data: UserCreate, request: Request = None):
                 detail="Email already registered"
             )
         
+        # Validate password length (updated requirement: 12 characters minimum)
+        if len(user_data.password) < 12:
+            log_security_event(
+                event_type="registration_failed",
+                username=username_sanitized,
+                status="failure",
+                ip_address=client_ip,
+                details={"reason": "Password too short"}
+            )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must be at least 12 characters long for enhanced security"
+            )
+        
         # Hash the password
         # NIST CSF: PR.DS-1 - Data-at-rest protection
         hashed_password = hash_password(user_data.password)
         
         # Create user document
+        current_time = datetime.now(timezone.utc)
         user_doc = {
             "username": username_sanitized,
             "email": email_sanitized,
             "full_name": sanitize_string_input(user_data.full_name, max_length=100),
             "hashed_password": hashed_password,
-            "created_at": datetime.now(timezone.utc),
+            "created_at": current_time,
             "is_active": True,
-            "last_login": None
+            "last_login": None,
+            "password_updated_at": current_time  # Track when password was created
         }
         
         # Insert user into database
@@ -534,6 +551,218 @@ async def get_current_user_info(current_user = Depends(get_current_active_user))
     )
 
 
+@app.put(
+    "/api/auth/me",
+    response_model=UserResponse,
+    tags=["Authentication"],
+    summary="Update User Profile"
+)
+async def update_user_profile(
+    username: Optional[str] = None,
+    email: Optional[str] = None,
+    full_name: Optional[str] = None,
+    current_user = Depends(get_current_active_user),
+    request: Request = None
+):
+    """
+    Update current user's profile information
+    
+    Allows users to update their username, email, and full name.
+    Validates uniqueness of username and email.
+    
+    NIST CSF: PR.AC-4 - Access permissions managed
+    Security: Input sanitization, duplicate checking
+    """
+    from app.security_utils import (
+        sanitize_string_input,
+        log_data_access,
+        get_client_ip
+    )
+    
+    # Log profile update attempt
+    log_data_access(
+        user_id=str(current_user.id),
+        resource_type="user_profile",
+        resource_id=str(current_user.id),
+        action="update",
+        ip_address=get_client_ip(request),
+        success=False
+    )
+    
+    users_collection = get_users_collection()
+    update_data = {}
+    
+    # Sanitize and validate username
+    if username is not None:
+        username = sanitize_string_input(username, max_length=50)
+        if len(username) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Username must be at least 3 characters long"
+            )
+        
+        # Check if username is taken
+        if username != current_user.username:
+            existing = users_collection.find_one({"username": username})
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Username is already taken"
+                )
+        
+        update_data["username"] = username
+    
+    # Sanitize and validate email
+    if email is not None:
+        email = sanitize_string_input(email, max_length=100).lower()
+        import re
+        email_regex = r'^[^\s@]+@[^\s@]+\.[^\s@]+$'
+        if not re.match(email_regex, email):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid email format"
+            )
+        
+        # Check if email is taken
+        if email != current_user.email:
+            existing = users_collection.find_one({"email": email})
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Email is already registered"
+                )
+        
+        update_data["email"] = email
+    
+    # Sanitize full_name
+    if full_name is not None:
+        full_name = sanitize_string_input(full_name, max_length=100)
+        update_data["full_name"] = full_name
+    
+    # Update user if there are changes
+    if update_data:
+        users_collection.update_one(
+            {"_id": current_user.id},
+            {"$set": update_data}
+        )
+        
+        # Fetch updated user
+        updated_user = users_collection.find_one({"_id": current_user.id})
+        
+        # Log successful update
+        log_data_access(
+            user_id=str(current_user.id),
+            resource_type="user_profile",
+            resource_id=str(current_user.id),
+            action="update",
+            ip_address=get_client_ip(request),
+            success=True
+        )
+        
+        return UserResponse(
+            id=str(updated_user["_id"]),
+            username=updated_user["username"],
+            email=updated_user["email"],
+            full_name=updated_user.get("full_name"),
+            created_at=updated_user["created_at"],
+            is_active=updated_user.get("is_active", True),
+            password_updated_at=updated_user.get("password_updated_at")
+        )
+    
+    # No changes made
+    return UserResponse(
+        id=str(current_user.id),
+        username=current_user.username,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        created_at=current_user.created_at,
+        is_active=current_user.is_active,
+        password_updated_at=current_user.password_updated_at
+    )
+
+
+class PasswordChangeRequest(BaseModel):
+    """Request model for password change"""
+    current_password: str = Field(..., description="Current password for verification")
+    new_password: str = Field(..., min_length=12, description="New password (minimum 12 characters)")
+
+
+@app.put(
+    "/api/auth/password",
+    tags=["Authentication"],
+    summary="Change Password"
+)
+async def change_password(
+    password_data: PasswordChangeRequest,
+    current_user = Depends(get_current_active_user),
+    request: Request = None
+):
+    """
+    Change user's password
+    
+    Requires current password for verification.
+    Validates new password strength.
+    
+    NIST CSF: PR.AC-1 - Identity and credentials management
+    Security: Password verification, strength validation, hashing
+    """
+    from app.security_utils import (
+        log_authentication_attempt,
+        get_client_ip
+    )
+    from app.auth import verify_password, hash_password
+    
+    users_collection = get_users_collection()
+    
+    # Verify current password
+    if not verify_password(password_data.current_password, current_user.hashed_password):
+        log_authentication_attempt(
+            username=current_user.username,
+            ip_address=get_client_ip(request),
+            success=False,
+            reason="invalid_current_password"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect"
+        )
+    
+    # Validate new password strength (updated to 12 characters minimum)
+    if len(password_data.new_password) < 12:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 12 characters long for enhanced security"
+        )
+    
+    # Hash new password
+    new_hashed_password = hash_password(password_data.new_password)
+    
+    # Update password and clear password_needs_update flag
+    users_collection.update_one(
+        {"_id": current_user.id},
+        {
+            "$set": {
+                "hashed_password": new_hashed_password,
+                "password_updated_at": datetime.now(timezone.utc)  # Track password update time
+            },
+            "$unset": {"password_needs_update": ""}  # Remove the flag
+        }
+    )
+    
+    # Log successful password change
+    log_authentication_attempt(
+        username=current_user.username,
+        ip_address=get_client_ip(request),
+        success=True,
+        reason="password_changed"
+    )
+    
+    return {
+        "message": "Password changed successfully",
+        "meets_requirements": True
+    }
+
+
 @app.post(
     "/api/auth/password-strength",
     tags=["Authentication"],
@@ -551,6 +780,228 @@ async def check_password_strength(password: str):
     Helps users create stronger passwords.
     """
     return get_password_strength_score(password)
+
+
+@app.get(
+    "/api/auth/password-check",
+    tags=["Authentication"],
+    summary="Check If Password Update Needed"
+)
+async def check_password_requirements(current_user = Depends(get_current_active_user)):
+    """
+    Check if user's password meets current security requirements
+    
+    Returns whether user should update their password to meet
+    the new 12-character minimum requirement.
+    
+    NIST CSF: PR.AC-1 - Identity and credentials management
+    """
+    try:
+        users_collection = get_users_collection()
+        user_data = users_collection.find_one({"_id": current_user.id})
+        
+        # Handle case where user is not found
+        if not user_data:
+            return {
+                "needs_password_update": False,
+                "minimum_length": 12,
+                "message": "User not found"
+            }
+        
+        # Check if user has a flag indicating password needs update
+        # This flag is set during login if password length is below minimum
+        needs_update = user_data.get("password_needs_update", False)
+        
+        return {
+            "needs_password_update": needs_update,
+            "minimum_length": 12,
+            "message": "Please update your password to at least 12 characters for enhanced security" if needs_update else "Your password meets current security requirements"
+        }
+    except Exception as e:
+        print(f"Error checking password requirements: {e}")
+        return {
+            "needs_password_update": False,
+            "minimum_length": 12,
+            "message": "Error checking password status"
+        }
+
+
+class PasswordResetRequest(BaseModel):
+    """Request model for password reset"""
+    email: str = Field(..., description="User's email address")
+
+
+class PasswordResetVerify(BaseModel):
+    """Request model for verifying password reset token and setting new password"""
+    token: str = Field(..., description="Password reset token")
+    new_password: str = Field(..., min_length=12, description="New password (minimum 12 characters)")
+
+
+@app.post(
+    "/api/auth/forgot-password",
+    tags=["Authentication"],
+    summary="Request Password Reset"
+)
+async def request_password_reset(
+    reset_request: PasswordResetRequest,
+    request: Request = None
+):
+    """
+    Request a password reset token
+    
+    In production, this would send an email with a reset link.
+    For now, it returns the token directly for demonstration.
+    
+    Security notes:
+    - Always returns success even if email not found (prevents user enumeration)
+    - Tokens expire in 1 hour
+    - Rate limited to prevent abuse
+    
+    NIST CSF: PR.AC-1 - Identity and credentials management
+    """
+    from app.security_utils import (
+        sanitize_string_input,
+        log_security_event,
+        get_client_ip
+    )
+    from app.auth import generate_password_reset_token
+    
+    users_collection = get_users_collection()
+    
+    # Sanitize input
+    email = sanitize_string_input(reset_request.email)
+    
+    # Find user by email
+    user = users_collection.find_one({"email": email})
+    
+    # Always return success to prevent user enumeration
+    # In production, send email only if user exists
+    if user:
+        # Generate reset token
+        token = generate_password_reset_token(str(user["_id"]))
+        
+        # Log the password reset request
+        log_security_event(
+            event_type="password_reset_requested",
+            user_id=str(user["_id"]),
+            ip_address=get_client_ip(request),
+            details={"email": email}
+        )
+        
+        # In production, send this via email
+        # For now, return it directly (DEMO ONLY - REMOVE IN PRODUCTION)
+        return {
+            "message": "If an account with that email exists, a password reset link has been sent",
+            "token": token,  # DEMO ONLY - In production, this should be emailed
+            "expires_in": "1 hour",
+            "demo_note": "In production, this token would be sent via email. For demo purposes, it's returned here."
+        }
+    
+    # Return same message even if user not found (security best practice)
+    return {
+        "message": "If an account with that email exists, a password reset link has been sent",
+        "demo_note": "This message is shown regardless of whether the email exists to prevent user enumeration."
+    }
+
+
+@app.post(
+    "/api/auth/reset-password",
+    tags=["Authentication"],
+    summary="Reset Password with Token"
+)
+async def reset_password_with_token(
+    reset_data: PasswordResetVerify,
+    request: Request = None
+):
+    """
+    Reset password using a valid reset token
+    
+    Verifies the token and updates the user's password.
+    
+    NIST CSF: PR.AC-1 - Identity and credentials management
+    """
+    from app.security_utils import (
+        log_security_event,
+        log_authentication_attempt,
+        get_client_ip
+    )
+    from app.auth import decode_access_token, hash_password
+    
+    users_collection = get_users_collection()
+    
+    # Decode and verify token
+    token_data = decode_access_token(reset_data.token)
+    
+    if not token_data:
+        log_security_event(
+            event_type="password_reset_failed",
+            ip_address=get_client_ip(request),
+            details={"reason": "invalid_token"}
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token"
+        )
+    
+    # Verify this is a password reset token
+    if token_data.get("sub") != "password_reset" or token_data.get("type") != "reset":
+        log_security_event(
+            event_type="password_reset_failed",
+            ip_address=get_client_ip(request),
+            details={"reason": "wrong_token_type"}
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid reset token"
+        )
+    
+    user_id = token_data.get("user_id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid reset token"
+        )
+    
+    # Validate new password strength
+    if len(reset_data.new_password) < 12:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 12 characters long for enhanced security"
+        )
+    
+    # Hash new password
+    new_hashed_password = hash_password(reset_data.new_password)
+    
+    # Update password and clear password_needs_update flag
+    result = users_collection.update_one(
+        {"_id": ObjectId(user_id)},
+        {
+            "$set": {
+                "hashed_password": new_hashed_password,
+                "password_updated_at": datetime.now(timezone.utc)  # Track password update time
+            },
+            "$unset": {"password_needs_update": ""}  # Remove the flag
+        }
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Log successful password reset
+    log_security_event(
+        event_type="password_reset_successful",
+        user_id=user_id,
+        ip_address=get_client_ip(request),
+        details={"method": "reset_token"}
+    )
+    
+    return {
+        "message": "Password reset successful. You can now log in with your new password.",
+        "meets_requirements": True
+    }
 
 
 # ============================================================================

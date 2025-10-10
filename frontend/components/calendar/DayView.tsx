@@ -46,8 +46,11 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
     try {
       const data = await getLabels();
       setLabels(data);
-    } catch (err) {
-      console.error('Failed to load labels:', err);
+    } catch (err: any) {
+      // Silently handle label loading failure
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Label loading failed (non-critical):', err.message);
+      }
     }
   };
 
@@ -61,7 +64,9 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
     const taskId = task.id || (task as any)._id;
     
     if (!taskId) {
-      console.error('Task missing ID:', task);
+      if (process.env.NODE_ENV === 'development') {
+        console.warn('Task missing ID:', task);
+      }
       alert('Failed to update task: Invalid task ID');
       return;
     }
@@ -80,13 +85,14 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
       // Refresh the calendar
       onTaskUpdate();
     } catch (error: any) {
-      console.error('Failed to toggle task:', {
-        taskId,
-        error: error,
-        message: error?.message,
-        response: error?.response?.data,
-        status: error?.response?.status
-      });
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Failed to toggle task:', {
+          taskId,
+          error: error.message,
+          response: error?.response?.data,
+          status: error?.response?.status
+        });
+      }
       alert(`Failed to toggle task status: ${error?.message || 'Please try again.'}`);
     } finally {
       setUpdatingTasks(prev => {
@@ -108,8 +114,11 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
     try {
       await deleteTodo(taskId);
       onTaskUpdate();
-    } catch (error) {
-      console.error('Failed to delete task:', error);
+    } catch (error: any) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Failed to delete task:', error.message);
+      }
+      // Silently fail - onTaskUpdate will refresh the view
     }
   };
 

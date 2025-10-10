@@ -16,12 +16,14 @@ import HeaderMenu from '@/components/layout/HeaderMenu';
 import AddTaskModal from '@/components/todo/AddTaskModal';
 import EditTaskModal from '@/components/todo/EditTaskModal';
 import LabelManager from '@/components/label/LabelManager';
+import { UserProfileModal } from '@/components/user/UserProfileModal';
+import { WeakPasswordPrompt } from '@/components/user/WeakPasswordPrompt';
 import SearchBar from '@/components/search/SearchBar';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
 import Terminal from '@/components/magicui/terminal';
 import type { CalendarDay, UserStats, Todo, Label } from '@/types';
-import { getUserStats, getLabels } from '@/lib/api/client';
+import { getUserStats, getLabels, checkPasswordRequirements } from '@/lib/api/client';
 import apiClient from '@/lib/api/client';
 import { searchTasks, getSearchStats } from '@/lib/utils/search';
 
@@ -32,6 +34,8 @@ function DashboardPage() {
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null);
   const [showAddTask, setShowAddTask] = useState(false);
   const [showLabelManager, setShowLabelManager] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showWeakPasswordPrompt, setShowWeakPasswordPrompt] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const [stats, setStats] = useState<UserStats | null>(null);
@@ -55,8 +59,11 @@ function DashboardPage() {
       setStatsLoading(true);
       const data = await getUserStats();
       setStats(data);
-    } catch (error) {
-      console.error('Failed to fetch stats:', error);
+    } catch (error: any) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Failed to fetch stats:', error.message);
+      }
+      // Silently fail - stats are non-critical
     } finally {
       setStatsLoading(false);
     }
@@ -71,8 +78,11 @@ function DashboardPage() {
       setTasksLoading(true);
       const response = await apiClient.get('/api/todos');
       setAllTasks(response.data);
-    } catch (error) {
-      console.error('Failed to fetch tasks:', error);
+    } catch (error: any) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Failed to fetch tasks:', error.message);
+      }
+      // Silently fail - will show empty state
     } finally {
       setTasksLoading(false);
     }
@@ -85,8 +95,26 @@ function DashboardPage() {
     try {
       const data = await getLabels();
       setLabels(data);
-    } catch (error) {
-      console.error('Failed to fetch labels:', error);
+    } catch (error: any) {
+      // Silently handle label loading failure
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Label loading failed (non-critical):', error.message);
+      }
+    }
+  }, []);
+
+  /**
+   * Check if password needs update
+   */
+  const checkPasswordStatus = useCallback(async () => {
+    try {
+      const result = await checkPasswordRequirements();
+      setShowWeakPasswordPrompt(result.needs_password_update);
+    } catch (error: any) {
+      // Silently handle check failure
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Password check failed (non-critical):', error.message);
+      }
     }
   }, []);
 
@@ -110,6 +138,13 @@ function DashboardPage() {
       fetchLabels();
     }
   }, [refreshKey, viewMode, fetchAllTasks, fetchLabels]);
+
+  /**
+   * Check password requirements on mount
+   */
+  useEffect(() => {
+    checkPasswordStatus();
+  }, [checkPasswordStatus]);
 
   // ========== HANDLERS ==========
 
@@ -150,8 +185,10 @@ function DashboardPage() {
         completed: newStatus === 'completed'
       });
       handleTaskUpdate();
-    } catch (err) {
-      console.error('Failed to update task:', err);
+    } catch (err: any) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Failed to update task:', err.message);
+      }
       alert('Failed to update task status');
     }
   };
@@ -337,6 +374,16 @@ function DashboardPage() {
 
   return (
     <div className="min-h-screen transition-colors duration-300" style={{ background: 'var(--background)' }}>
+      {/* Weak Password Prompt */}
+      {showWeakPasswordPrompt && (
+        <WeakPasswordPrompt
+          onUpdatePassword={() => {
+            setShowWeakPasswordPrompt(false);
+            setShowProfile(true);
+          }}
+        />
+      )}
+
       {/* Header - Cosmic Design */}
       <header className="shadow-lg" style={{ 
         background: 'var(--card-bg)', 
@@ -399,10 +446,11 @@ function DashboardPage() {
                 </RippleButton>
               </div>
 
-              {/* Actions Menu - Combines Add Task, Labels, and Logout */}
+              {/* Actions Menu - Combines Add Task, Labels, Profile, and Logout */}
               <HeaderMenu
                 onAddTask={() => setShowAddTask(true)}
                 onManageLabels={() => setShowLabelManager(true)}
+                onMyProfile={() => setShowProfile(true)}
                 onLogout={logout}
               />
 
@@ -672,6 +720,12 @@ Happy organizing! 📝✨`}
         isOpen={showLabelManager}
         onClose={() => setShowLabelManager(false)}
         onLabelsUpdated={handleTaskUpdate}
+      />
+
+      {/* User Profile Modal */}
+      <UserProfileModal
+        isOpen={showProfile}
+        onClose={() => setShowProfile(false)}
       />
     </div>
   );

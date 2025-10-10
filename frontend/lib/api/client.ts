@@ -403,6 +403,43 @@ export const formatErrorMessage = (error: any): string => {
   return 'An unexpected error occurred';
 };
 
+/**
+ * Check if user's password meets current requirements
+ */
+export const checkPasswordRequirements = async (): Promise<{
+  needs_password_update: boolean;
+  minimum_length: number;
+  message: string;
+}> => {
+  const response = await apiClient.get('/api/auth/password-check');
+  return response.data;
+};
+
+// Password Reset
+export const requestPasswordReset = async (email: string): Promise<{
+  message: string;
+  token?: string;
+  expires_in?: string;
+  demo_note?: string;
+}> => {
+  const response = await apiClient.post('/api/auth/forgot-password', { email });
+  return response.data;
+};
+
+export const resetPasswordWithToken = async (
+  token: string,
+  newPassword: string
+): Promise<{
+  message: string;
+  meets_requirements: boolean;
+}> => {
+  const response = await apiClient.post('/api/auth/reset-password', {
+    token,
+    new_password: newPassword
+  });
+  return response.data;
+};
+
 // Export the axios instance for advanced usage
 export default apiClient;
 

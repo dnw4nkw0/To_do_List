@@ -14,6 +14,7 @@ import RippleButton from '@/components/magicui/ripple-button';
 import TextHighlighter from '@/components/magicui/text-highlighter';
 import ShineBorder from '@/components/magicui/shine-border';
 import ThemeToggle from '@/components/layout/ThemeToggle';
+import ForgotPasswordModal from '@/components/auth/ForgotPasswordModal';
 
 /**
  * Login Form Component
@@ -24,6 +25,7 @@ export default function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
   
   const { login } = useAuth();
 
@@ -128,9 +130,19 @@ export default function LoginForm() {
 
           {/* Password Field */}
           <div>
-            <label htmlFor="password" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
-              Password
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label htmlFor="password" className="block text-sm font-semibold" style={{ color: 'var(--foreground)' }}>
+                Password
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowForgotPassword(true)}
+                className="text-sm font-medium transition-colors hover:underline"
+                style={{ color: 'var(--accent)' }}
+              >
+                Forgot Password?
+              </button>
+            </div>
             <input
               id="password"
               type="password"
@@ -185,6 +197,16 @@ export default function LoginForm() {
         </div>
       </ShineBorder>
       </div>
+
+      {/* Forgot Password Modal */}
+      <ForgotPasswordModal
+        isOpen={showForgotPassword}
+        onClose={() => setShowForgotPassword(false)}
+        onSuccess={() => {
+          setShowForgotPassword(false);
+          // Optionally clear form or show success message
+        }}
+      />
     </div>
   );
 }

@@ -41,8 +41,11 @@ export default function ListView() {
     try {
       const data = await getLabels();
       setLabels(data);
-    } catch (err) {
-      console.error('Failed to load labels:', err);
+    } catch (err: any) {
+      // Silently handle label loading failure
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Label loading failed (non-critical):', err.message);
+      }
     }
   };
 
@@ -146,7 +149,9 @@ export default function ListView() {
       const taskId = task.id || (task as any)._id;
       
       if (!taskId) {
-        console.error('Task missing ID:', task);
+        if (process.env.NODE_ENV === 'development') {
+          console.warn('Task missing ID:', task);
+        }
         alert('Failed to update task: Invalid task ID');
         return;
       }
@@ -162,13 +167,14 @@ export default function ListView() {
       // Refresh the task list
       await fetchAllTasks();
     } catch (err: any) {
-      console.error('Failed to update task:', {
-        taskId: task.id || (task as any)._id,
-        error: err,
-        message: err?.message,
-        response: err?.response?.data,
-        status: err?.response?.status
-      });
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Failed to update task:', {
+          taskId: task.id || (task as any)._id,
+          error: err.message,
+          response: err?.response?.data,
+          status: err?.response?.status
+        });
+      }
       alert(`Failed to toggle task status: ${err?.message || 'Please try again.'}`);
     }
   };

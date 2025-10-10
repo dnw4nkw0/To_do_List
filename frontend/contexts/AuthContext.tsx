@@ -187,9 +187,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       const userData = await api.getCurrentUser();
       setUser(userData);
-    } catch (error) {
-      console.error('Failed to refresh user:', error);
-      // If refresh fails, token might be invalid
+    } catch (error: any) {
+      // Token might be invalid - silently logout
+      if (process.env.NODE_ENV === 'development') {
+        console.log('User refresh failed - logging out:', error.message);
+      }
       logout();
     }
   }, [logout]);

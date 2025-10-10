@@ -64,9 +64,9 @@ export default function RegisterForm() {
       return 'Please enter a valid email address';
     }
 
-    // Validate password length
-    if (formData.password.length < 8) {
-      return 'Password must be at least 8 characters';
+    // Validate password length (updated requirement: 12 characters)
+    if (formData.password.length < 12) {
+      return 'Password must be at least 12 characters';
     }
 
     // Check password complexity
@@ -303,7 +303,7 @@ export default function RegisterForm() {
                 )}
                 
                 <p className="mt-2 text-xs" style={{ color: 'var(--gray-500)' }}>
-                  Must be at least 8 characters with uppercase, lowercase, and numbers
+                  Must be at least 12 characters with uppercase, lowercase, and numbers
                 </p>
               </div>
 

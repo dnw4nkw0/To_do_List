@@ -70,8 +70,11 @@ export default function AddTaskModal({ isOpen, onClose, onTaskCreated, defaultDu
     try {
       const data = await getLabels();
       setLabels(data);
-    } catch (err) {
-      console.error('Failed to load labels:', err);
+    } catch (err: any) {
+      // Silently handle label loading failure
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Label loading failed (non-critical):', err.message);
+      }
     }
   };
 

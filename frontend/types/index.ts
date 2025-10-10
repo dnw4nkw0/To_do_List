@@ -61,6 +61,7 @@ export interface User {
   full_name?: string;
   created_at: string;
   is_active: boolean;
+  password_updated_at?: string;
 }
 
 /**

@@ -92,8 +92,11 @@ export default function EditTaskModal({
     try {
       const data = await getLabels();
       setLabels(data);
-    } catch (err) {
-      console.error('Failed to load labels:', err);
+    } catch (err: any) {
+      // Silently handle label loading failure
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Label loading failed (non-critical):', err.message);
+      }
     }
   };
 
@@ -139,7 +142,9 @@ export default function EditTaskModal({
       onTaskUpdated();
       onClose();
     } catch (err: any) {
-      console.error('Error updating task:', err);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error updating task:', err.message, err.response?.data);
+      }
       setError(err.response?.data?.detail || 'Failed to update task');
     } finally {
       setIsLoading(false);
