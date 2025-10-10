@@ -415,6 +415,16 @@ export const checkPasswordRequirements = async (): Promise<{
   return response.data;
 };
 
+// Username Availability Check
+export const checkUsernameAvailability = async (username: string): Promise<{
+  available: boolean;
+  username: string;
+  message: string;
+}> => {
+  const response = await apiClient.get(`/api/auth/check-username/${encodeURIComponent(username)}`);
+  return response.data;
+};
+
 // Password Reset
 export const requestPasswordReset = async (email: string): Promise<{
   message: string;
@@ -435,6 +445,34 @@ export const resetPasswordWithToken = async (
 }> => {
   const response = await apiClient.post('/api/auth/reset-password', {
     token,
+    new_password: newPassword
+  });
+  return response.data;
+};
+
+/**
+ * 🎬 DEMO ONLY - Reset password without token
+ * 
+ * ⚠️ SECURITY WARNING: This bypasses token-based security
+ * For demonstration purposes only when email service is unavailable
+ * 
+ * @param username - User's username
+ * @param email - User's email (both must match)
+ * @param newPassword - New password (min 12 characters)
+ */
+export const resetPasswordDemo = async (
+  username: string,
+  email: string,
+  newPassword: string
+): Promise<{
+  message: string;
+  username: string;
+  demo_warning: string;
+  meets_requirements: boolean;
+}> => {
+  const response = await apiClient.post('/api/auth/reset-password-demo', {
+    username,
+    email,
     new_password: newPassword
   });
   return response.data;

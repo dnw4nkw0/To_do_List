@@ -18,6 +18,8 @@ This is a secure, enterprise-grade task management application built with modern
 - 🔐 JWT-based authentication with secure token management
 - 🔒 Bcrypt password hashing with 12-character minimum (NIST CSF compliant)
 - 🔑 Complete password reset flow with "Forgot Password" functionality
+  - 🎬 **Demo Mode**: Quick reset with username + email (no token needed)
+  - 🔐 **Production Mode**: Secure token-based reset (simulates email delivery)
 - 👤 User profile management (edit username, email, password)
 - ⚠️ Weak password detection and prompts for security updates
 - 📅 Password update tracking (`password_updated_at` field)
@@ -274,38 +276,332 @@ npm run dev
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** - Development guide with API documentation
 - **[DEPLOYMENT.md](DEPLOYMENT.md)** - Testing procedures and production deployment
 - **[SECURITY.md](SECURITY.md)** - Security practices and NIST CSF compliance
+- **[DEMO_PASSWORD_RESET.md](DEMO_PASSWORD_RESET.md)** - 🎬 Demo-friendly password reset feature
 
 ---
 
-## 🎯 Core Functionality
+## 💡 Demo Features
 
-### User Management
-- Secure registration with password strength validation
-- JWT-based authentication
-- Protected routes and data isolation
-- User profile management
+This application includes demo-friendly features for easy showcasing:
 
-### Task Management
-- Create, read, update, delete tasks
-- Set priorities (Low, Medium, High, Urgent)
-- Track status (Pending, In Progress, Completed, Cancelled)
-- Add descriptions and tags
-- Set due dates for calendar view
+### 🎬 Quick Password Reset
+- **What**: Reset password with just username + email (no email service needed)
+- **Why**: Perfect for demonstrations when email infrastructure isn't available
+- **How**: Click "Forgot Password?" → Select "Quick Demo Reset" option
+- **Security**: ⚠️ Bypasses token security - remove before production deployment
+- **Details**: See [DEMO_PASSWORD_RESET.md](DEMO_PASSWORD_RESET.md) for complete documentation
 
-### Calendar View
-- 14-day rolling calendar
-- Visual priority indicators (colored dots)
-- Task count badges per day
-- Click days to expand and see all tasks
-- Mark tasks complete with checkboxes
-- Navigate forward/backward or jump to today
+---
 
-### Statistics
-- Total tasks count
-- Completion rate
-- Tasks by priority
-- Tasks by status
-- Overdue tasks tracking
+## 🎯 Complete User Guide
+
+This section explains **everything you can do** in the application, from account creation to advanced task management.
+
+### 🔐 Account Management
+
+**Creating Your Account**
+1. Navigate to `/register`
+2. Fill out the form (username, email, password)
+3. Password requirements: 12+ characters with uppercase, lowercase, and numbers
+4. Real-time password strength indicator shows your password quality
+5. Username availability is checked as you type
+6. Click "Create Account" → You're automatically logged in and redirected to dashboard
+
+**Managing Your Profile**
+1. Click the menu button (top right) → Select "My Profile"
+2. **Profile Tab**: Update username or email
+3. **Password Tab**: Change your password (requires current password)
+4. **Account Info Section**: View account creation date, password age, and account status
+5. All changes are saved immediately
+
+**Password Management**
+- **Change Password**: Profile → Password tab → Enter current & new password
+- **Forgot Password**: Login page → "Forgot Password?" link
+  - **🎬 Quick Demo Reset**: Reset with username + email (no token needed)
+  - **🔐 Secure Token Reset**: Get a reset token (production-style)
+- **Weak Password Prompt**: App notifies you if your password is below 12 characters
+
+**Logout**
+- Click menu button → "Logout" (clears session completely)
+
+---
+
+### ✅ Task Management
+
+**Creating Tasks**
+1. Dashboard → Click "+" button (or menu → "Add Task")
+2. Fill in task details:
+   - **Title** (required): What needs to be done
+   - **Description** (optional): Additional details
+   - **Due Date** (optional): When it's due (shows on calendar)
+   - **Status**: Pending, In Progress, Completed, or Cancelled
+   - **Labels** (primary): Assign custom color-coded labels (multi-select)
+   - **Priority** (optional/legacy): Low, Medium, High, or Urgent
+3. Click "Add Task" → Task appears immediately
+
+**Editing Tasks**
+1. Find your task in calendar, day view, or list view
+2. Click the edit icon (pencil)
+3. Modify any field
+4. Click "Save Changes" → Updates instantly
+
+**Completing Tasks**
+- **Quick Toggle**: Click the checkbox next to any task
+- **In Edit Modal**: Change status to "Completed"
+- Completed tasks show with strikethrough and different styling
+
+**Deleting Tasks**
+1. Open task in edit modal or day view
+2. Click "Delete" button
+3. Confirm deletion → Task removed permanently
+
+**Task Status Options**
+- **Pending**: Not started yet (default)
+- **In Progress**: Currently working on it
+- **Completed**: Finished ✓
+- **Cancelled**: No longer needed
+
+---
+
+### 🏷️ Custom Labels
+
+**Why Use Labels?**
+Labels are the primary way to categorize and organize your tasks. They replace fixed priorities with flexible, color-coded categories you create.
+
+**Creating Labels**
+1. Click menu → "Manage Labels"
+2. Click "New Label" button
+3. Enter label details:
+   - **Name**: Category name (e.g., "Work", "Personal", "Urgent")
+   - **Color**: Choose or enter hex code (color picker included)
+   - **Description** (optional): What this label means
+4. Live preview shows your label as you create it
+5. Click "Create" → Label available for all tasks
+
+**Editing Labels**
+1. Menu → "Manage Labels"
+2. Find the label you want to edit
+3. Click edit icon → Update name, color, or description
+4. Changes apply to all tasks using this label
+
+**Deleting Labels**
+1. Menu → "Manage Labels"
+2. Click delete icon on unwanted label
+3. Confirm deletion → Label removed (tasks keep their other labels)
+
+**Assigning Labels to Tasks**
+- When creating/editing a task, click labels to select (multi-select)
+- Selected labels show with checkmarks
+- Tasks can have multiple labels
+- Labels appear as colored badges on tasks
+
+**Label Dots on Calendar**
+- Each label has a colored dot on calendar days
+- Dots stack vertically under the task count
+- Shows which types of tasks are due that day
+- Maximum 5 dots shown, "+N" for additional
+
+---
+
+### 📅 Calendar & Views
+
+**14-Day Calendar View** (Default)
+- Shows current day + next 13 days
+- **Task Count Badge**: Number on each day shows total tasks
+- **Label Dots**: Colored dots show which label categories have tasks
+- **Click Any Day**: Opens day view with full task list
+- **Navigation**:
+  - "← Previous" button: Go back 14 days
+  - "Today" button: Jump to current date
+  - "Next →" button: Go forward 14 days
+
+**Day View** (Click on a calendar day)
+- Shows all tasks for that specific date
+- Tasks sorted by completion status, then creation time
+- Each task displays:
+  - Title and description
+  - Custom label badges
+  - Status indicator
+  - Checkbox for quick completion
+  - Edit and delete buttons
+- Click "X" or outside to close and return to calendar
+
+**List View** (Menu → Switch to List)
+- Shows ALL your tasks in one scrollable list
+- Grouped by date or status
+- **Search Bar** at top:
+  - Search by task title, description, label name, due date, or status
+  - Real-time results as you type
+  - Search stats show (e.g., "Found 5 tasks")
+  - Keyboard shortcut: Ctrl+K or Cmd+K
+- All same actions available (edit, delete, complete)
+
+---
+
+### 🔍 Search & Filtering
+
+**Search Functionality**
+1. Open List View
+2. Click search bar (or press Ctrl+K / Cmd+K)
+3. Type your query
+4. Searches across:
+   - Task titles
+   - Task descriptions
+   - Label names
+   - Due dates
+   - Status types
+5. Results filter in real-time (debounced for performance)
+6. Clear search to see all tasks again
+
+**Advanced Filtering**
+1. Open List View → Click "Filters" button
+2. **Filter by Labels**: Select one or more labels (multi-select)
+3. **Sort Options**:
+   - Newest First (default)
+   - Oldest First
+   - Due Date (soonest first)
+   - Title (A-Z)
+   - Title (Z-A)
+4. **Show/Hide Completed**: Toggle to filter out completed tasks
+5. Active filters show indicator badges
+6. Click "Clear Filters" to reset
+
+**Search + Filter Combination**
+- Use search AND filters together for precise results
+- Example: Search "meeting" + Filter by "Work" label + Sort by due date
+- Results update in real-time
+
+---
+
+### 📊 Dashboard Statistics
+
+**Stats Overview** (Top of dashboard)
+- **Total Tasks**: All tasks you've created
+- **Completed**: Tasks marked as completed (completion percentage shown)
+- **Pending**: Tasks not yet started
+- **Overdue**: Tasks past their due date
+
+**Task Cards** (Below calendar)
+- Recent tasks displayed as cards
+- Shows title, description preview, labels, and status
+- Quick complete checkbox
+- Click card to edit
+
+**Live Updates**
+- Stats refresh automatically when you:
+  - Create a new task
+  - Complete a task
+  - Delete a task
+  - Change task due dates
+
+---
+
+### 🎨 Theme & Appearance
+
+**Light/Dark Mode Toggle**
+- Toggle button in top navigation (sun/moon icon)
+- Preference saved to browser localStorage
+- Persists across sessions
+- All components theme-compliant
+
+**Responsive Design**
+- **Mobile**: Optimized touch targets, stacked layouts
+- **Tablet**: Hybrid layout, adaptive calendar
+- **Desktop**: Full-width calendar, side-by-side views
+- Calendar adapts: 2 cols (mobile) → 3 cols (tablet) → 7 cols (desktop)
+
+---
+
+### ⚙️ Advanced Features
+
+**Keyboard Shortcuts**
+- `Ctrl+K` or `Cmd+K`: Focus search bar
+- `Esc`: Close modals/dialogs
+- `Enter`: Submit forms
+
+**Bulk Actions**
+- Filter to specific labels
+- Quickly complete multiple tasks with checkboxes
+- Edit similar tasks in batch using label system
+
+**Data Export**
+- All tasks stored in MongoDB
+- API endpoints available for data export
+- Contact admin for full data export
+
+---
+
+### 🔒 Security & Privacy
+
+**Your Data is Protected**
+- Passwords hashed with bcrypt (12 rounds)
+- JWT tokens expire after 24 hours
+- All API requests authenticated
+- Input sanitization prevents injection attacks
+- Rate limiting protects against abuse
+- Each user sees only their own data
+
+**Session Management**
+- Auto-logout after token expiration
+- Manual logout clears all session data
+- Token stored securely in localStorage
+- Refresh required for expired sessions
+
+---
+
+### 💡 Tips & Best Practices
+
+**Getting the Most from Labels**
+1. Create broad categories first (Work, Personal, Home)
+2. Add specific labels as needed (Urgent, Review, Waiting)
+3. Use color coding strategically (red for urgent, green for completed)
+4. Combine labels for nuanced categorization (Work + Urgent)
+
+**Calendar Organization**
+1. Set due dates for time-sensitive tasks
+2. Check calendar daily to see what's coming up
+3. Use label dots to identify task types at a glance
+4. Click days to review all tasks in detail
+
+**Task Hygiene**
+1. Review and complete old tasks regularly
+2. Delete cancelled or irrelevant tasks
+3. Update statuses as you progress
+4. Keep descriptions clear and actionable
+
+**Search Efficiency**
+1. Use specific keywords for faster results
+2. Combine search with label filters
+3. Sort by due date to prioritize
+4. Save common filter combinations mentally
+
+---
+
+### 🆘 Troubleshooting
+
+**Can't Log In**
+- Use "Forgot Password" (Quick Demo Reset for easy demo)
+- Check username/email spelling
+- Ensure caps lock is off
+- Try clearing browser cache
+
+**Tasks Not Showing**
+- Check if filters are active (clear them)
+- Verify you're looking at the right date
+- Refresh the page
+- Check browser console for errors
+
+**Calendar Not Updating**
+- Click "Today" button to reset view
+- Refresh the page
+- Check your internet connection
+- Verify backend is running
+
+**Labels Not Saving**
+- Ensure label name is provided
+- Check color format (hex codes)
+- Try refreshing the page
+- Check network tab for errors
 
 ---
 

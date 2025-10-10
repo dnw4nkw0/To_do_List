@@ -257,7 +257,7 @@ body {
 
 /* ========== UTILITY CLASSES ========== */
 .glow-effect {
-  box-shadow: 0 0 20px var(--accent), 0 0 40px var(--accent);
+  box-shadow: 0 0 10px var(--accent), 0 0 10px var(--accent);
 }
 
 /* Glow text - only in dark mode */

@@ -8,7 +8,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { format, startOfToday } from 'date-fns';
+import { format, startOfToday, addDays } from 'date-fns';
 import type { CalendarRange, CalendarDay, TaskPriority, Label } from '@/types';
 import { get14DayCalendar, getLabels } from '@/lib/api/client';
 import { formatDateISO, getDayOfMonth, getDayOfWeekShort, checkIsToday } from '@/lib/utils/dates';
@@ -116,6 +116,26 @@ export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }:
   // ========== RENDER HELPERS ==========
 
   /**
+   * Get formatted date range for header
+   * Returns format like "Oct 1st - Oct 14th, 2025"
+   */
+  const getDateRangeDisplay = (): string => {
+    const endDate = addDays(startDate, 13);
+    const startMonth = format(startDate, 'MMM');
+    const endMonth = format(endDate, 'MMM');
+    const startDay = format(startDate, 'do');
+    const endDay = format(endDate, 'do');
+    const year = format(endDate, 'yyyy');
+
+    // If same month, show: "Oct 1st - 14th, 2025"
+    if (startMonth === endMonth) {
+      return `${startMonth} ${startDay} - ${endDay}, ${year}`;
+    }
+    // If different months, show: "Sep 25th - Oct 8th, 2025"
+    return `${startMonth} ${startDay} - ${endMonth} ${endDay}, ${year}`;
+  };
+
+  /**
    * Render colored dots for tasks on a day
    * Now uses custom user labels instead of hardcoded priorities
    */
@@ -217,9 +237,14 @@ export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }:
     <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)' }}>
       {/* Header with Navigation */}
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold" style={{ color: 'var(--foreground)' }}>
-          14-Day Calendar
-        </h2>
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--foreground)' }}>
+            {getDateRangeDisplay()}
+          </h2>
+          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--gray-600)' }}>
+            14-Day View
+          </p>
+        </div>
         
         <div className="flex items-center gap-2">
           <button

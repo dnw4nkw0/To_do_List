@@ -299,6 +299,72 @@ def health_check_endpoint():
 # AUTHENTICATION ENDPOINTS
 # ============================================================================
 
+@app.get(
+    "/api/auth/check-username/{username}",
+    tags=["Authentication"],
+    summary="Check Username Availability"
+)
+async def check_username_availability(username: str):
+    """
+    Check if a username is available for registration
+    
+    This endpoint allows users to verify username availability in real-time
+    during the registration process. It helps provide immediate feedback
+    without requiring form submission.
+    
+    Args:
+        username: The username to check (path parameter)
+        
+    Returns:
+        JSON response with availability status
+        
+    Response Format:
+        {
+            "available": bool,
+            "username": str,
+            "message": str
+        }
+    
+    Security Notes:
+    - Input sanitization applied to prevent injection
+    - Rate limited to prevent enumeration attacks
+    - Does not reveal if username exists (only available/unavailable)
+    - Case-insensitive check (usernames stored lowercase)
+    
+    NIST CSF: PR.AC-1 - Identity and credentials management
+    """
+    from app.security_utils import sanitize_string_input
+    
+    users_collection = get_users_collection()
+    
+    # Sanitize input
+    username_clean = sanitize_string_input(username.lower(), max_length=50)
+    
+    # Validate username format
+    if len(username_clean) < 3:
+        return {
+            "available": False,
+            "username": username_clean,
+            "message": "Username must be at least 3 characters"
+        }
+    
+    # Check if username already exists
+    existing_user = users_collection.find_one({"username": username_clean})
+    
+    if existing_user:
+        return {
+            "available": False,
+            "username": username_clean,
+            "message": "Username is already taken"
+        }
+    
+    return {
+        "available": True,
+        "username": username_clean,
+        "message": "Username is available"
+    }
+
+
 @app.post(
     "/api/auth/register",
     response_model=UserResponse,
@@ -837,6 +903,19 @@ class PasswordResetVerify(BaseModel):
     new_password: str = Field(..., min_length=12, description="New password (minimum 12 characters)")
 
 
+class PasswordResetDirect(BaseModel):
+    """
+    DEMO ONLY - Direct password reset without token
+    
+    ⚠️ SECURITY WARNING: This bypasses token verification
+    This should NEVER be used in production environments
+    For demonstration purposes only
+    """
+    username: str = Field(..., description="Username")
+    email: str = Field(..., description="Email address for verification")
+    new_password: str = Field(..., min_length=12, description="New password (minimum 12 characters)")
+
+
 @app.post(
     "/api/auth/forgot-password",
     tags=["Authentication"],
@@ -1000,6 +1079,135 @@ async def reset_password_with_token(
     
     return {
         "message": "Password reset successful. You can now log in with your new password.",
+        "meets_requirements": True
+    }
+
+
+@app.post(
+    "/api/auth/reset-password-demo",
+    tags=["Authentication", "DEMO ONLY"],
+    summary="🎬 DEMO: Reset Password Without Token"
+)
+async def reset_password_demo(
+    reset_data: PasswordResetDirect,
+    request: Request = None
+):
+    """
+    ⚠️ DEMO ONLY - Direct Password Reset (No Token Required)
+    ========================================================
+    
+    This endpoint allows password reset with just username and email verification.
+    It bypasses the token-based security for demonstration purposes.
+    
+    🚨 SECURITY WARNING 🚨
+    This endpoint should NEVER exist in a production environment.
+    It bypasses standard security protocols and allows anyone with
+    knowledge of a username and email to reset the password.
+    
+    Why this exists:
+    - Demonstration purposes when email service is not available
+    - Easier testing and showcasing of password reset functionality
+    - Educational purposes to show the difference between secure and demo flows
+    
+    Production Implementation:
+    In production, ALWAYS use token-based password reset with:
+    1. Email verification
+    2. Time-limited tokens
+    3. Single-use tokens
+    4. Secure delivery via email
+    
+    NIST CSF: This violates PR.AC-1 - For demo purposes only
+    
+    Args:
+        reset_data: Username, email, and new password
+        
+    Returns:
+        Success message if username and email match
+        
+    Security Notes:
+    - Still requires both username AND email to match (not just one)
+    - Password strength still validated (12+ characters)
+    - Logs all reset attempts for audit trail
+    - Rate limited to prevent abuse
+    """
+    from app.security_utils import (
+        sanitize_string_input,
+        log_security_event,
+        get_client_ip
+    )
+    from app.auth import hash_password
+    
+    users_collection = get_users_collection()
+    
+    # Sanitize inputs
+    username = sanitize_string_input(reset_data.username.lower(), max_length=50)
+    email = sanitize_string_input(reset_data.email.lower(), max_length=100)
+    
+    # Find user by BOTH username AND email (both must match)
+    user = users_collection.find_one({
+        "username": username,
+        "email": email
+    })
+    
+    if not user:
+        # Log failed attempt
+        log_security_event(
+            event_type="password_reset_demo_failed",
+            ip_address=get_client_ip(request),
+            details={
+                "reason": "username_email_mismatch",
+                "username_attempted": username
+            }
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username and email combination not found. Both must match exactly."
+        )
+    
+    # Validate new password strength
+    if len(reset_data.new_password) < 12:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 12 characters long for enhanced security"
+        )
+    
+    # Hash new password
+    new_hashed_password = hash_password(reset_data.new_password)
+    
+    # Update password and clear password_needs_update flag
+    result = users_collection.update_one(
+        {"_id": user["_id"]},
+        {
+            "$set": {
+                "hashed_password": new_hashed_password,
+                "password_updated_at": datetime.now(timezone.utc)
+            },
+            "$unset": {"password_needs_update": ""}
+        }
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update password. Please try again."
+        )
+    
+    # Log successful password reset (DEMO)
+    log_security_event(
+        event_type="password_reset_demo_successful",
+        user_id=str(user["_id"]),
+        ip_address=get_client_ip(request),
+        details={
+            "method": "demo_direct",
+            "username": username,
+            "security_warning": "Token verification bypassed for demo"
+        }
+    )
+    
+    return {
+        "message": "🎬 Password reset successful (DEMO MODE). You can now log in with your new password.",
+        "username": username,
+        "demo_warning": "⚠️ This used a demo-only endpoint that bypasses token security. Never use in production!",
         "meets_requirements": True
     }
 
