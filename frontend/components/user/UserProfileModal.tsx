@@ -379,7 +379,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                 </h4>
                 
                 <div className="flex items-center justify-between text-sm">
-                  <span style={{ color: 'var(--gray-600)' }}>Account Created:</span>
+                  <span style={{ color: 'var(--gray-600)' }}>Member Since:</span>
                   <span className="font-medium" style={{ color: 'var(--foreground)' }}>
                     {user?.created_at ? new Date(user.created_at).toLocaleDateString('en-US', {
                       year: 'numeric',
