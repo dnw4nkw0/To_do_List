@@ -9,7 +9,8 @@
 
 import React, { useState, useEffect } from 'react';
 import apiClient from '@/lib/api/client';
-import type { Todo } from '@/types';
+import { getLabels } from '@/lib/api/client';
+import type { Todo, Label } from '@/types';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
 
@@ -60,10 +61,19 @@ export default function EditTaskModal({
     due_date: task.due_date || '',
     color: (task.tags && task.tags.length > 0) ? task.tags[0] : '#3B82F6'
   });
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>(task.label_ids || []);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [error, setError] = useState('');
+
+  // Fetch labels when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      fetchLabels();
+    }
+  }, [isOpen]);
 
   // Update form when task changes
   useEffect(() => {
@@ -75,7 +85,25 @@ export default function EditTaskModal({
       due_date: task.due_date || '',
       color: (task.tags && task.tags.length > 0) ? task.tags[0] : '#3B82F6'
     });
+    setSelectedLabelIds(task.label_ids || []);
   }, [task]);
+
+  const fetchLabels = async () => {
+    try {
+      const data = await getLabels();
+      setLabels(data);
+    } catch (err) {
+      console.error('Failed to load labels:', err);
+    }
+  };
+
+  const toggleLabel = (labelId: string) => {
+    setSelectedLabelIds(prev => 
+      prev.includes(labelId) 
+        ? prev.filter(id => id !== labelId)
+        : [...prev, labelId]
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -89,7 +117,8 @@ export default function EditTaskModal({
         title: formData.title,
         priority: formData.priority,
         status: formData.status,
-        tags: [formData.color]
+        tags: [],
+        label_ids: selectedLabelIds // Use custom labels
       };
 
       if (formData.description) {
@@ -100,11 +129,17 @@ export default function EditTaskModal({
         taskData.due_date = formData.due_date;
       }
 
-      await apiClient.put(`/api/todos/${task.id || (task as any)._id}`, taskData);
+      console.log('Updating task with data:', taskData);
+      console.log('Label IDs being sent:', selectedLabelIds);
+
+      const response = await apiClient.put(`/api/todos/${task.id || (task as any)._id}`, taskData);
+      
+      console.log('Task updated successfully:', response.data);
       
       onTaskUpdated();
       onClose();
     } catch (err: any) {
+      console.error('Error updating task:', err);
       setError(err.response?.data?.detail || 'Failed to update task');
     } finally {
       setIsLoading(false);
@@ -293,20 +328,124 @@ export default function EditTaskModal({
               </div>
             </div>
 
-            {/* Priority */}
+            {/* Labels (Primary Categorization) */}
             <div>
               <label 
                 className="block text-sm font-semibold mb-3"
                 style={{ color: 'var(--foreground)' }}
               >
-                ⚡ Priority Level
+                🏷️ Labels (Select one or more)
               </label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              
+              {labels.length === 0 ? (
+                <div 
+                  className="p-4 rounded-lg border-2 border-dashed text-center"
+                  style={{ 
+                    borderColor: 'var(--border)',
+                    color: 'var(--gray-600)'
+                  }}
+                >
+                  <p className="text-sm">No labels yet. Create labels to organize your tasks!</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--gray-500)' }}>
+                    Go to Actions → Labels to create your first label
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {labels.map((label) => {
+                      const isSelected = selectedLabelIds.includes(label.id);
+                      return (
+                        <button
+                          key={label.id}
+                          type="button"
+                          onClick={() => toggleLabel(label.id)}
+                          className="px-3 py-2 rounded-lg font-medium transition-all hover:scale-105"
+                          style={{
+                            backgroundColor: isSelected ? label.color : 'transparent',
+                            border: `2px solid ${label.color}`,
+                            color: isSelected ? '#FFFFFF' : 'var(--foreground)',
+                            boxShadow: isSelected ? `0 4px 12px ${label.color}60` : 'none'
+                          }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <div 
+                              className="w-3 h-3 rounded-full"
+                              style={{ 
+                                backgroundColor: isSelected ? '#FFFFFF' : label.color,
+                                border: isSelected ? '1px solid rgba(255,255,255,0.3)' : 'none'
+                              }}
+                            />
+                            <span>{label.name}</span>
+                            {isSelected && (
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  
+                  {/* Selected Labels Preview */}
+                  {selectedLabelIds.length > 0 && (
+                    <div 
+                      className="p-3 rounded-lg"
+                      style={{ 
+                        background: 'var(--accent-light)',
+                        border: '1px solid var(--border)'
+                      }}
+                    >
+                      <p className="text-xs font-semibold mb-2" style={{ color: 'var(--gray-600)' }}>
+                        Selected Labels ({selectedLabelIds.length}):
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedLabelIds.map(labelId => {
+                          const label = labels.find(l => l.id === labelId);
+                          if (!label) return null;
+                          return (
+                            <span 
+                              key={labelId}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium"
+                              style={{ 
+                                backgroundColor: label.color,
+                                color: '#FFFFFF'
+                              }}
+                            >
+                              {label.name}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Priority (Optional/Legacy) */}
+            <details className="group">
+              <summary 
+                className="cursor-pointer list-none flex items-center gap-2 text-sm font-semibold mb-3"
+                style={{ color: 'var(--gray-600)' }}
+              >
+                <svg 
+                  className="w-4 h-4 transition-transform group-open:rotate-90" 
+                  fill="none" 
+                  stroke="currentColor" 
+                  viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+                Advanced: Priority Level (Optional)
+              </summary>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
                 {PRIORITY_OPTIONS.map((priority) => (
                   <RippleButton
                     key={priority.value}
                     onClick={() => setFormData({ ...formData, priority: priority.value as any })}
-                    className="px-4 py-3 rounded-lg font-medium transition-all"
+                    className="px-4 py-2 rounded-lg font-medium transition-all text-sm"
                     style={{
                       border: formData.priority === priority.value 
                         ? `2px solid ${priority.color}`
@@ -315,57 +454,15 @@ export default function EditTaskModal({
                         ? `${priority.color}15`
                         : 'var(--card-bg)',
                       color: 'var(--foreground)',
-                      boxShadow: formData.priority === priority.value 
-                        ? `0 4px 12px ${priority.color}40`
-                        : 'none'
+                      opacity: 0.7
                     }}
                     rippleColor={`${priority.color}60`}
                   >
-                    <div className="flex items-center justify-center gap-2">
-                      <div 
-                        className="w-3 h-3 rounded-full shadow-md"
-                        style={{ backgroundColor: priority.color }}
-                      />
-                      <span>{priority.label}</span>
-                    </div>
+                    {priority.label}
                   </RippleButton>
                 ))}
               </div>
-            </div>
-
-            {/* Color Picker */}
-            <div>
-              <label 
-                className="block text-sm font-semibold mb-3"
-                style={{ color: 'var(--foreground)' }}
-              >
-                🎨 Dot Color (for calendar)
-              </label>
-              <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
-                {COLOR_OPTIONS.map((color) => (
-                  <button
-                    key={color.value}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, color: color.value })}
-                    className="relative w-full aspect-square rounded-lg transition-all hover:scale-105"
-                    style={{ 
-                      backgroundColor: color.value,
-                      boxShadow: formData.color === color.value 
-                        ? `0 0 0 4px var(--accent), 0 4px 12px ${color.value}60`
-                        : '0 2px 4px rgba(0,0,0,0.1)',
-                      transform: formData.color === color.value ? 'scale(1.1)' : 'scale(1)'
-                    }}
-                    title={color.name}
-                  >
-                    {formData.color === color.value && (
-                      <svg className="w-full h-full text-white p-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                      </svg>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
+            </details>
 
             {/* Action Buttons */}
             <div className="flex gap-3 pt-4">

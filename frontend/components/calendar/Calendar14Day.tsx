@@ -9,8 +9,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { format, startOfToday } from 'date-fns';
-import type { CalendarRange, CalendarDay, TaskPriority } from '@/types';
-import { get14DayCalendar } from '@/lib/api/client';
+import type { CalendarRange, CalendarDay, TaskPriority, Label } from '@/types';
+import { get14DayCalendar, getLabels } from '@/lib/api/client';
 import { formatDateISO, getDayOfMonth, getDayOfWeekShort, checkIsToday } from '@/lib/utils/dates';
 import { getCalendarDotColor } from '@/lib/utils/colors';
 
@@ -20,14 +20,16 @@ import { getCalendarDotColor } from '@/lib/utils/colors';
 interface Calendar14DayProps {
   onDaySelect: (day: CalendarDay) => void;
   selectedDate?: string;
+  refreshKey?: number; // Used to force refresh when labels change
 }
 
 /**
  * 14-Day Calendar Component
  */
-export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14DayProps) {
+export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }: Calendar14DayProps) {
   // ========== STATE ==========
   const [calendarData, setCalendarData] = useState<CalendarRange | null>(null);
+  const [labels, setLabels] = useState<Label[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState<Date>(startOfToday());
@@ -35,11 +37,13 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
   // ========== EFFECTS ==========
 
   /**
-   * Fetch calendar data when component mounts or date changes
+   * Fetch calendar data and labels when component mounts or date changes
+   * Also refetch when refreshKey changes (e.g., when labels are updated)
    */
   useEffect(() => {
     fetchCalendarData();
-  }, [startDate]);
+    fetchLabels();
+  }, [startDate, refreshKey]);
 
   // ========== API CALLS ==========
 
@@ -57,6 +61,19 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
       setError(err.message || 'Failed to load calendar');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  /**
+   * Fetch user's custom labels
+   */
+  const fetchLabels = async () => {
+    try {
+      const data = await getLabels();
+      setLabels(data);
+    } catch (err: any) {
+      console.error('Failed to load labels:', err);
+      // Don't show error to user, just fall back to no labels
     }
   };
 
@@ -98,38 +115,56 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
 
   /**
    * Render colored dots for tasks on a day
+   * Now uses custom user labels instead of hardcoded priorities
    */
   const renderTaskDots = (day: CalendarDay) => {
     if (day.task_count === 0) return null;
 
-    // Group tasks by priority and get unique priorities
-    const priorityCounts = new Map<TaskPriority, number>();
+    // Create a map of label_id to label info for quick lookup
+    const labelMap = new Map(labels.map(label => [label.id, label]));
+
+    // Collect all unique labels from tasks
+    const labelCounts = new Map<string, { label: Label, count: number }>();
     
     day.tasks.forEach(task => {
-      const count = priorityCounts.get(task.priority) || 0;
-      priorityCounts.set(task.priority, count + 1);
+      // Check for custom labels first
+      if (task.label_ids && task.label_ids.length > 0) {
+        task.label_ids.forEach(labelId => {
+          const label = labelMap.get(labelId);
+          if (label) {
+            const existing = labelCounts.get(labelId);
+            if (existing) {
+              existing.count++;
+            } else {
+              labelCounts.set(labelId, { label, count: 1 });
+            }
+          }
+        });
+      }
     });
 
-    // Sort priorities by importance (urgent > high > medium > low)
-    const priorityOrder = ['urgent', 'high', 'medium', 'low'];
-    const sortedPriorities = Array.from(priorityCounts.keys()).sort(
-      (a, b) => priorityOrder.indexOf(a) - priorityOrder.indexOf(b)
-    );
+    // If no custom labels, show nothing (no fallback to priorities)
+    if (labelCounts.size === 0) return null;
 
-    // Show up to 4 dots
-    const dotsToShow = sortedPriorities.slice(0, 4);
+    // Get up to 5 labels to display
+    const labelsToShow = Array.from(labelCounts.values()).slice(0, 5);
 
     return (
-      <div className="absolute top-10 right-2 flex flex-col gap-1">
-        {dotsToShow.map((priority, index) => (
+      <div className="absolute top-6 sm:top-8 right-2.75 sm:right-4 flex flex-col gap-1 items-center">
+        {labelsToShow.map(({ label, count }, index) => (
           <div
-            key={index}
-            className={`w-2 h-2 rounded-full shadow-sm ${getCalendarDotColor(priority)}`}
-            title={`${priorityCounts.get(priority)} ${priority} priority task(s)`}
+            key={`${label.id}-${index}`}
+            className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shadow-sm border border-white/40"
+            style={{ backgroundColor: label.color }}
+            title={`${count} ${label.name} task${count > 1 ? 's' : ''}`}
           />
         ))}
-        {day.task_count > 4 && (
-          <div className="w-2 h-2 rounded-full bg-gray-400 shadow-sm" title={`+${day.task_count - 4} more`} />
+        {labelCounts.size > 5 && (
+          <div 
+            className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shadow-sm border border-white/40" 
+            style={{ background: 'var(--gray-500)' }}
+            title={`+${labelCounts.size - 5} more label${labelCounts.size - 5 > 1 ? 's' : ''}`} 
+          />
         )}
       </div>
     );
@@ -228,8 +263,8 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
         </div>
       </div>
 
-      {/* Calendar Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
+      {/* Calendar Grid - Responsive: 2 cols mobile, 3 tablet, 4 md, 7 desktop */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-3">
         {calendarData.days.map((day) => {
           const isToday = checkIsToday(day.date);
           const isSelected = selectedDate === day.date;
@@ -240,7 +275,7 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
             <button
               key={day.date}
               onClick={() => handleDayClick(day)}
-              className="relative p-4 rounded-lg border-2 transition-all duration-200 hover:shadow-md hover:scale-105"
+              className="relative p-3 sm:p-4 rounded-lg border-2 transition-all duration-200 hover:shadow-md hover:scale-105 min-h-[100px] sm:min-h-[120px]"
               style={{
                 background: isSelected || isToday ? 'var(--accent-light)' : 'var(--background)',
                 borderColor: isSelected ? 'var(--accent)' : isToday ? 'var(--accent)' : '#e5e7eb'
@@ -253,17 +288,17 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
                 {dayOfWeek}
               </div>
 
-              {/* Day of Month */}
-              <div className="text-2xl font-bold mb-1" style={{ 
+              {/* Day of Month - Responsive text size */}
+              <div className="text-xl sm:text-2xl font-bold mb-1" style={{ 
                 color: isToday ? 'var(--accent)' : 'var(--foreground)'
               }}>
                 {dayOfMonth}
               </div>
 
-              {/* Task Count Badge */}
+              {/* Task Count Badge - Responsive sizing */}
               {day.task_count > 0 && (
-                <div className="absolute top-2 right-2">
-                  <span className="inline-flex items-center justify-center w-6 h-6 text-xs font-semibold rounded-full" 
+                <div className="absolute top-1 sm:top-2 right-1 sm:right-2">
+                  <span className="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 text-xs font-semibold rounded-full" 
                         style={{ 
                           background: 'var(--accent)',
                           color: 'var(--accent-foreground)'
@@ -303,30 +338,34 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
         })}
       </div>
 
-      {/* Summary */}
+      {/* Summary - Now shows custom user labels */}
       <div className="mt-6 pt-4" style={{ borderTop: `1px solid var(--border)` }}>
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex items-center justify-between text-sm flex-wrap gap-3">
           <span style={{ color: 'var(--gray-600)' }}>
             Total Tasks: <span className="font-semibold" style={{ color: 'var(--foreground)' }}>{calendarData.total_tasks}</span>
           </span>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-red-500"></div>
-              <span style={{ color: 'var(--gray-600)' }}>Urgent</span>
+          {labels.length > 0 ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              {labels.slice(0, 6).map((label) => (
+                <div key={label.id} className="flex items-center gap-1">
+                  <div 
+                    className="w-2 h-2 rounded-full" 
+                    style={{ backgroundColor: label.color }}
+                  ></div>
+                  <span style={{ color: 'var(--gray-600)' }}>{label.name}</span>
+                </div>
+              ))}
+              {labels.length > 6 && (
+                <span style={{ color: 'var(--gray-500)' }} className="text-xs">
+                  +{labels.length - 6} more
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-              <span style={{ color: 'var(--gray-600)' }}>High</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-              <span style={{ color: 'var(--gray-600)' }}>Medium</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-purple-500"></div>
-              <span style={{ color: 'var(--gray-600)' }}>Low</span>
-            </div>
-          </div>
+          ) : (
+            <span style={{ color: 'var(--gray-500)' }} className="text-xs italic">
+              No labels yet. Create labels to organize your tasks!
+            </span>
+          )}
         </div>
       </div>
     </div>

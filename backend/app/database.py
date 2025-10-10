@@ -84,6 +84,7 @@ except Exception as e:
 # Collections are lazy-loaded - they're created on first document insertion
 todos_collection = db["todos"] if db is not None else None
 users_collection = db["users"] if db is not None else None
+labels_collection = db["labels"] if db is not None else None
 
 
 # ============================================================================
@@ -164,6 +165,23 @@ def initialize_database():
             
             print("✅ Todos collection indexes created")
         
+        # Create indexes for labels collection
+        if labels_collection is not None:
+            # Index on user_id for fast retrieval of user's labels
+            labels_collection.create_index(
+                [("user_id", ASCENDING)],
+                name="label_user_id_idx"
+            )
+            
+            # Compound index on user_id and name for unique label names per user
+            labels_collection.create_index(
+                [("user_id", ASCENDING), ("name", ASCENDING)],
+                unique=True,
+                name="user_label_name_idx"
+            )
+            
+            print("✅ Labels collection indexes created")
+        
         return True
         
     except Exception as e:
@@ -226,6 +244,24 @@ def get_users_collection():
     if users_collection is None:
         raise Exception("Users collection not initialized")
     return users_collection
+
+
+def get_labels_collection():
+    """
+    Return labels collection
+    
+    Returns:
+        Collection: MongoDB labels collection
+        
+    Raises:
+        Exception: If collection is not initialized
+        
+    Security Note: Always filter labels by user_id to ensure users
+    can only access their own labels (Authorization check)
+    """
+    if labels_collection is None:
+        raise Exception("Labels collection not initialized")
+    return labels_collection
 
 
 # ============================================================================

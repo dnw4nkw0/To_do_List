@@ -12,15 +12,18 @@ import Calendar14Day from '@/components/calendar/Calendar14Day';
 import DayView from '@/components/calendar/DayView';
 import ListView from '@/components/calendar/ListView';
 import ThemeToggle from '@/components/layout/ThemeToggle';
+import HeaderMenu from '@/components/layout/HeaderMenu';
 import AddTaskModal from '@/components/todo/AddTaskModal';
 import EditTaskModal from '@/components/todo/EditTaskModal';
+import LabelManager from '@/components/label/LabelManager';
+import SearchBar from '@/components/search/SearchBar';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
 import Terminal from '@/components/magicui/terminal';
-import type { CalendarDay, UserStats, Todo } from '@/types';
-import { getUserStats } from '@/lib/api/client';
+import type { CalendarDay, UserStats, Todo, Label } from '@/types';
+import { getUserStats, getLabels } from '@/lib/api/client';
 import apiClient from '@/lib/api/client';
-import { getPriorityColor } from '@/lib/utils/colors';
+import { searchTasks, getSearchStats } from '@/lib/utils/search';
 
 type ViewMode = 'calendar' | 'list';
 
@@ -28,6 +31,7 @@ function DashboardPage() {
   // ========== STATE ==========
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null);
   const [showAddTask, setShowAddTask] = useState(false);
+  const [showLabelManager, setShowLabelManager] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const [stats, setStats] = useState<UserStats | null>(null);
@@ -35,6 +39,8 @@ function DashboardPage() {
   const [allTasks, setAllTasks] = useState<Todo[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [editingTask, setEditingTask] = useState<Todo | null>(null);
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   
   const { user, logout } = useAuth();
 
@@ -72,6 +78,18 @@ function DashboardPage() {
     }
   }, []);
 
+  /**
+   * Fetch labels
+   */
+  const fetchLabels = useCallback(async () => {
+    try {
+      const data = await getLabels();
+      setLabels(data);
+    } catch (error) {
+      console.error('Failed to fetch labels:', error);
+    }
+  }, []);
+
   // ========== EFFECTS ==========
 
   /**
@@ -89,8 +107,9 @@ function DashboardPage() {
   useEffect(() => {
     if (viewMode === 'calendar') {
       fetchAllTasks();
+      fetchLabels();
     }
-  }, [refreshKey, viewMode, fetchAllTasks]);
+  }, [refreshKey, viewMode, fetchAllTasks, fetchLabels]);
 
   // ========== HANDLERS ==========
 
@@ -140,20 +159,35 @@ function DashboardPage() {
   // ========== MEMOIZED VALUES ==========
 
   /**
+   * Filter tasks based on search query
+   * Security: searchQuery is pre-sanitized in SearchBar component
+   */
+  const filteredTasks = useMemo(() => {
+    return searchTasks(allTasks, searchQuery, labels);
+  }, [allTasks, searchQuery, labels]);
+
+  /**
    * Separate tasks with and without due dates
    * Memoized to prevent recalculation on every render
    */
   const { tasksWithDueDates, tasksWithoutDueDates } = useMemo(() => {
-    const withDates = allTasks
+    const withDates = filteredTasks
       .filter(t => t.due_date)
       .sort((a, b) => new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime());
-    const withoutDates = allTasks.filter(t => !t.due_date);
+    const withoutDates = filteredTasks.filter(t => !t.due_date);
     
     return {
       tasksWithDueDates: withDates,
       tasksWithoutDueDates: withoutDates
     };
-  }, [allTasks]);
+  }, [filteredTasks]);
+
+  /**
+   * Search statistics for display
+   */
+  const searchStats = useMemo(() => {
+    return getSearchStats(allTasks.length, filteredTasks.length);
+  }, [allTasks.length, filteredTasks.length]);
 
   // ========== RENDER HELPERS ==========
 
@@ -195,29 +229,92 @@ function DashboardPage() {
 
         {/* Task Content */}
         <div className="flex-1 min-w-0">
-          <h4
-            className={`font-semibold ${task.status === 'completed' ? 'line-through' : ''}`}
-            style={{ color: 'var(--foreground)' }}
-          >
-            {task.title}
-          </h4>
+          {/* Title with Label Dots */}
+          <div className="flex items-center gap-2 mb-1">
+            {/* Label Dots */}
+            {task.label_ids && task.label_ids.length > 0 && (
+              <div className="flex items-center gap-1">
+                {task.label_ids.slice(0, 3).map((labelId) => {
+                  const label = labels.find(l => l.id === labelId);
+                  if (!label) return null;
+                  return (
+                    <div 
+                      key={label.id}
+                      className="w-3 h-3 rounded-full shadow-sm"
+                      style={{ backgroundColor: label.color }}
+                      title={label.name}
+                    />
+                  );
+                })}
+                {task.label_ids.length > 3 && (
+                  <span className="text-xs font-medium" style={{ color: 'var(--gray-500)' }}>
+                    +{task.label_ids.length - 3}
+                  </span>
+                )}
+              </div>
+            )}
+            
+            {/* Title */}
+            <h4
+              className={`font-semibold ${task.status === 'completed' ? 'line-through' : ''}`}
+              style={{ color: 'var(--foreground)' }}
+            >
+              {task.title}
+            </h4>
+
+            {/* Status Badge */}
+            <span 
+              className="text-xs px-2 py-0.5 rounded font-medium"
+              style={{ 
+                background: task.status === 'completed' ? 'var(--success-light)' : 'var(--gray-200)', 
+                color: task.status === 'completed' ? 'var(--success)' : 'var(--gray-600)'
+              }}
+            >
+              {task.status === 'completed' ? '✓ Done' : 'Pending'}
+            </span>
+          </div>
+          
+          {/* Description */}
           {task.description && (
             <p className="text-sm mt-1" style={{ color: 'var(--gray-600)' }}>
               {task.description}
             </p>
           )}
+          
+          {/* Labels and Metadata */}
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             {showDueDate && task.due_date && (
-              <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--gray-200)', color: 'var(--foreground)' }}>
-                📅 {task.due_date}
+              <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ background: 'var(--gray-200)', color: 'var(--foreground)' }}>
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                {task.due_date}
               </span>
             )}
-            <span className={`text-xs px-2 py-1 rounded font-medium uppercase ${getPriorityColor(task.priority).bg} ${getPriorityColor(task.priority).text} ${getPriorityColor(task.priority).border} border`}>
-              {task.priority}
-            </span>
-            <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--gray-200)', color: 'var(--foreground)' }}>
-              {task.status}
-            </span>
+            
+            {/* Label Badges */}
+            {task.label_ids && task.label_ids.length > 0 && (
+              task.label_ids.map((labelId) => {
+                const label = labels.find(l => l.id === labelId);
+                if (!label) return null;
+                return (
+                  <span 
+                    key={label.id}
+                    className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium shadow-sm"
+                    style={{
+                      backgroundColor: label.color,
+                      color: '#FFFFFF'
+                    }}
+                  >
+                    <div 
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: 'rgba(255, 255, 255, 0.9)' }}
+                    />
+                    {label.name}
+                  </span>
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -302,51 +399,35 @@ function DashboardPage() {
                 </RippleButton>
               </div>
 
-              {/* Add Task Button - Cosmic Gradient */}
-              <RippleButton
-                onClick={() => setShowAddTask(true)}
-                className="px-5 py-2.5 rounded-lg transition-all duration-300 font-semibold shadow-lg hover:shadow-xl flex items-center gap-2"
-                style={{
-                  background: 'var(--gradient-cosmic)',
-                  color: '#FFFFFF',
-                  boxShadow: '0 4px 14px rgba(59, 130, 246, 0.5)',
-                  transform: 'scale(1)'
-                }}
-                rippleColor="rgba(255, 255, 255, 0.7)"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-                </svg>
-                Add Task
-              </RippleButton>
+              {/* Actions Menu - Combines Add Task, Labels, and Logout */}
+              <HeaderMenu
+                onAddTask={() => setShowAddTask(true)}
+                onManageLabels={() => setShowLabelManager(true)}
+                onLogout={logout}
+              />
 
               {/* Theme Toggle */}
               <ThemeToggle />
-              
-              {/* Logout Button - Nebula Gradient */}
-              <RippleButton
-                onClick={logout}
-                className="px-4 py-2.5 rounded-lg transition-all duration-300 font-semibold shadow-lg hover:shadow-xl flex items-center gap-2"
-                style={{
-                  background: 'var(--gradient-nebula)',
-                  color: '#FFFFFF',
-                  boxShadow: '0 4px 14px rgba(236, 72, 153, 0.5)'
-                }}
-                rippleColor="rgba(255, 255, 255, 0.7)"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                </svg>
-                Logout
-              </RippleButton>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="space-y-8">
+      {/* Main Content - Responsive padding */}
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 md:py-8">
+        <div className="space-y-4 sm:space-y-6 md:space-y-8">
+          {/* Search Bar - Only in Calendar View */}
+          {viewMode === 'calendar' && (
+            <div className="max-w-4xl mx-auto">
+              <SearchBar onSearchChange={setSearchQuery} />
+              {searchQuery && (
+                <p className="text-sm mt-2 text-center" style={{ color: 'var(--gray-600)' }}>
+                  {searchStats}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Quick Start Guide - Terminal Component */}
           <div className="max-w-4xl mx-auto">
             <Terminal title="Quick Start Guide" collapsible={true} defaultCollapsed={true}>
@@ -441,7 +522,7 @@ Happy organizing! 📝✨`}
 
             <ShineBorder
               className="rounded-xl shadow-lg"
-              color={["#FFB800", "#FF6B00", "#FFD700"]}
+              color="#FFB800"
               borderWidth={3}
               duration={10}
             >
@@ -474,6 +555,7 @@ Happy organizing! 📝✨`}
               <>
                 <Calendar14Day 
                   key={refreshKey}
+                  refreshKey={refreshKey}
                   onDaySelect={handleDaySelect}
                   selectedDate={selectedDay?.date}
                 />
@@ -584,6 +666,13 @@ Happy organizing! 📝✨`}
           }}
         />
       )}
+
+      {/* Label Manager Modal */}
+      <LabelManager
+        isOpen={showLabelManager}
+        onClose={() => setShowLabelManager(false)}
+        onLabelsUpdated={handleTaskUpdate}
+      />
     </div>
   );
 }

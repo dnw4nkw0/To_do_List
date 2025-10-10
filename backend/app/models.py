@@ -200,6 +200,7 @@ class TodoUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=200)
     description: Optional[str] = Field(None, max_length=1000)
     completed: Optional[bool] = None
+    label_ids: Optional[List[str]] = Field(None, description="List of custom label IDs")
     priority: Optional[TaskPriority] = None
     status: Optional[TaskStatus] = None
     due_date: Optional[date] = None

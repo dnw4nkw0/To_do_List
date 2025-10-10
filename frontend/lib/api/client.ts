@@ -24,7 +24,10 @@ import type {
   CalendarDay,
   UserStats,
   ApiError,
-  TodoFilters
+  TodoFilters,
+  Label,
+  LabelCreate,
+  LabelUpdate
 } from '@/types';
 
 // ============================================================================
@@ -221,8 +224,8 @@ export const getTodos = async (filters?: TodoFilters): Promise<Todo[]> => {
   if (filters?.completed !== undefined) {
     params.completed = filters.completed;
   }
-  if (filters?.priority) {
-    params.priority = filters.priority;
+  if (filters?.label_ids && filters.label_ids.length > 0) {
+    params.label_ids = filters.label_ids.join(',');
   }
   if (filters?.status) {
     params.status_filter = filters.status;
@@ -297,6 +300,49 @@ export const get14DayCalendar = async (startDate?: string): Promise<CalendarRang
 export const getDayTasks = async (date: string): Promise<CalendarDay> => {
   const response = await apiClient.get<CalendarDay>(`/api/calendar/day/${date}`);
   return response.data;
+};
+
+// ============================================================================
+// LABEL API (Custom Priority Labels)
+// ============================================================================
+
+/**
+ * Get all labels for current user
+ */
+export const getLabels = async (): Promise<Label[]> => {
+  const response = await apiClient.get<Label[]>('/api/labels');
+  return response.data;
+};
+
+/**
+ * Get a single label by ID
+ */
+export const getLabel = async (id: string): Promise<Label> => {
+  const response = await apiClient.get<Label>(`/api/labels/${id}`);
+  return response.data;
+};
+
+/**
+ * Create a new label
+ */
+export const createLabel = async (label: LabelCreate): Promise<Label> => {
+  const response = await apiClient.post<Label>('/api/labels', label);
+  return response.data;
+};
+
+/**
+ * Update an existing label
+ */
+export const updateLabel = async (id: string, updates: LabelUpdate): Promise<Label> => {
+  const response = await apiClient.put<Label>(`/api/labels/${id}`, updates);
+  return response.data;
+};
+
+/**
+ * Delete a label
+ */
+export const deleteLabel = async (id: string): Promise<void> => {
+  await apiClient.delete(`/api/labels/${id}`);
 };
 
 // ============================================================================

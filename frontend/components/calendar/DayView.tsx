@@ -7,11 +7,11 @@
 
 'use client';
 
-import React, { useState } from 'react';
-import type { CalendarDay, Todo, TodoUpdate } from '@/types';
+import React, { useState, useEffect } from 'react';
+import type { CalendarDay, Todo, TodoUpdate, Label } from '@/types';
 import { formatDate, getRelativeDateText, isOverdue } from '@/lib/utils/dates';
-import { getPriorityColor, getStatusColor } from '@/lib/utils/colors';
-import { updateTodo, deleteTodo } from '@/lib/api/client';
+import { getStatusColor } from '@/lib/utils/colors';
+import { updateTodo, deleteTodo, getLabels } from '@/lib/api/client';
 import EditTaskModal from '@/components/todo/EditTaskModal';
 import AddTaskModal from '@/components/todo/AddTaskModal';
 
@@ -32,6 +32,24 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
   const [updatingTasks, setUpdatingTasks] = useState<Set<string>>(new Set());
   const [editingTask, setEditingTask] = useState<Todo | null>(null);
   const [showAddTask, setShowAddTask] = useState(false);
+  const [labels, setLabels] = useState<Label[]>([]);
+
+  // ========== EFFECTS ==========
+  useEffect(() => {
+    if (day) {
+      fetchLabels();
+    }
+  }, [day]);
+
+  // ========== API CALLS ==========
+  const fetchLabels = async () => {
+    try {
+      const data = await getLabels();
+      setLabels(data);
+    } catch (err) {
+      console.error('Failed to load labels:', err);
+    }
+  };
 
   // ========== HANDLERS ==========
 
@@ -102,25 +120,17 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
   }
 
   const sortedTasks = [...day.tasks].sort((a, b) => {
-    // Sort by: not completed first, then by priority, then by time
+    // Sort by: not completed first, then by creation time
     if (a.completed !== b.completed) {
       return a.completed ? 1 : -1;
-    }
-    
-    const priorityOrder = ['urgent', 'high', 'medium', 'low'];
-    const aPriority = priorityOrder.indexOf(a.priority);
-    const bPriority = priorityOrder.indexOf(b.priority);
-    
-    if (aPriority !== bPriority) {
-      return aPriority - bPriority;
     }
     
     return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
   });
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-2 sm:p-4 z-50">
+      <div className="rounded-xl shadow-2xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-hidden flex flex-col" style={{ background: 'var(--card-bg)' }}>
         {/* Header */}
         <div className="p-6 border-b border-gray-200">
           <div className="flex items-center justify-between">
@@ -191,9 +201,13 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
             <div className="space-y-3">
               {sortedTasks.map((task) => {
                 const isUpdating = updatingTasks.has(task.id);
-                const priorityColors = getPriorityColor(task.priority);
                 const statusColors = getStatusColor(task.status);
                 const taskOverdue = isOverdue(task.due_date, task.completed);
+                
+                // Get labels for this task
+                const taskLabels = task.label_ids 
+                  ? labels.filter(label => task.label_ids!.includes(label.id))
+                  : [];
 
                 return (
                   <div
@@ -242,10 +256,26 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
 
                         {/* Badges */}
                         <div className="flex flex-wrap items-center gap-2 mt-2">
-                          {/* Priority Badge */}
-                          <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${priorityColors.bg} ${priorityColors.text} ${priorityColors.border} border`}>
-                            {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
-                          </span>
+                          {/* Custom Label Badges */}
+                          {taskLabels.length > 0 ? (
+                            taskLabels.map((label) => (
+                              <span 
+                                key={label.id}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium"
+                                style={{
+                                  backgroundColor: label.color,
+                                  color: '#FFFFFF',
+                                  border: `1px solid ${label.color}`
+                                }}
+                              >
+                                <div 
+                                  className="w-2 h-2 rounded-full"
+                                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.8)' }}
+                                />
+                                {label.name}
+                              </span>
+                            ))
+                          ) : null}
 
                           {/* Status Badge */}
                           <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${statusColors.bg} ${statusColors.text} ${statusColors.border} border`}>

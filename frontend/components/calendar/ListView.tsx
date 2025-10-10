@@ -6,11 +6,14 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { format, parseISO, startOfToday, addDays } from 'date-fns';
 import apiClient from '@/lib/api/client';
+import { getLabels } from '@/lib/api/client';
 import EditTaskModal from '@/components/todo/EditTaskModal';
-import type { Todo } from '@/types';
+import SearchBar from '@/components/search/SearchBar';
+import type { Todo, Label } from '@/types';
+import { searchTasks, getSearchStats } from '@/lib/utils/search';
 
 interface GroupedTasks {
   date: string;
@@ -25,10 +28,41 @@ export default function ListView() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Todo | null>(null);
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [allTasks, setAllTasks] = useState<Todo[]>([]);
 
   useEffect(() => {
     fetchAllTasks();
+    fetchLabels();
   }, []);
+
+  const fetchLabels = async () => {
+    try {
+      const data = await getLabels();
+      setLabels(data);
+    } catch (err) {
+      console.error('Failed to load labels:', err);
+    }
+  };
+
+  // Filter tasks based on search query
+  const filteredTasks = useMemo(() => {
+    return searchTasks(allTasks, searchQuery, labels);
+  }, [allTasks, searchQuery, labels]);
+
+  // Re-group tasks when filtered tasks change
+  useEffect(() => {
+    if (allTasks.length > 0) {
+      const grouped = groupTasksByDate(filteredTasks);
+      setGroupedTasks(grouped);
+    }
+  }, [filteredTasks]);
+
+  // Search statistics
+  const searchStats = useMemo(() => {
+    return getSearchStats(allTasks.length, filteredTasks.length);
+  }, [allTasks.length, filteredTasks.length]);
 
   const fetchAllTasks = async () => {
     try {
@@ -37,6 +71,7 @@ export default function ListView() {
       
       const response = await apiClient.get('/api/todos');
       const tasks: Todo[] = response.data;
+      setAllTasks(tasks);
       
       // Group tasks by date
       const grouped = groupTasksByDate(tasks);
@@ -138,25 +173,6 @@ export default function ListView() {
     }
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'urgent': return 'bg-red-500';
-      case 'high': return 'bg-orange-500';
-      case 'medium': return 'bg-blue-500';
-      case 'low': return 'bg-purple-500';
-      default: return 'bg-purple-500';
-    }
-  };
-
-  const getPriorityTextColor = (priority: string) => {
-    switch (priority) {
-      case 'urgent': return 'text-red-600 dark:text-red-400';
-      case 'high': return 'text-orange-600 dark:text-orange-400';
-      case 'medium': return 'text-blue-600 dark:text-blue-400';
-      case 'low': return 'text-purple-600 dark:text-purple-400';
-      default: return 'text-purple-600 dark:text-purple-400';
-    }
-  };
 
   if (isLoading) {
     return (
@@ -193,7 +209,17 @@ export default function ListView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
+      {/* Search Bar */}
+      <div>
+        <SearchBar onSearchChange={setSearchQuery} />
+        {searchQuery && (
+          <p className="text-sm mt-2" style={{ color: 'var(--gray-600)' }}>
+            {searchStats}
+          </p>
+        )}
+      </div>
+
       {groupedTasks.map((group) => (
         <div 
           key={group.date} 
@@ -279,11 +305,26 @@ export default function ListView() {
                   {/* Task Details */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      {/* Priority Dot */}
-                      <div 
-                        className={`w-3 h-3 rounded-full shadow-sm ${getPriorityColor(task.priority)}`}
-                        title={`${task.priority} priority`}
-                      />
+                      {/* Label Dots */}
+                      {task.label_ids && task.label_ids.length > 0 && (
+                        <div className="flex items-center gap-1">
+                          {task.label_ids.slice(0, 3).map((labelId) => {
+                            const label = labels.find(l => l.id === labelId);
+                            if (!label) return null;
+                            return (
+                              <div 
+                                key={label.id}
+                                className="w-3 h-3 rounded-full shadow-sm"
+                                style={{ backgroundColor: label.color }}
+                                title={label.name}
+                              />
+                            );
+                          })}
+                          {task.label_ids.length > 3 && (
+                            <span className="text-xs" style={{ color: 'var(--gray-500)' }}>+{task.label_ids.length - 3}</span>
+                          )}
+                        </div>
+                      )}
                       
                       {/* Title */}
                       <h4 
@@ -293,10 +334,27 @@ export default function ListView() {
                         {task.title}
                       </h4>
 
-                      {/* Priority Badge */}
-                      <span className={`px-2 py-0.5 text-xs font-semibold rounded ${getPriorityTextColor(task.priority)} uppercase`}>
-                        {task.priority}
-                      </span>
+                      {/* Label Badges */}
+                      {task.label_ids && task.label_ids.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {task.label_ids.map((labelId) => {
+                            const label = labels.find(l => l.id === labelId);
+                            if (!label) return null;
+                            return (
+                              <span 
+                                key={label.id}
+                                className="px-2 py-0.5 text-xs font-semibold rounded"
+                                style={{
+                                  backgroundColor: label.color,
+                                  color: '#FFFFFF'
+                                }}
+                              >
+                                {label.name}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* Description */}

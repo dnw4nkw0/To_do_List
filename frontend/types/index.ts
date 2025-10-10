@@ -87,6 +87,7 @@ export interface TodoCreate {
   status?: TaskStatus;
   due_date?: string; // ISO date string (YYYY-MM-DD)
   tags?: string[];
+  label_ids?: string[]; // Custom label IDs
 }
 
 /**
@@ -100,6 +101,7 @@ export interface TodoUpdate {
   status?: TaskStatus;
   due_date?: string;
   tags?: string[];
+  label_ids?: string[]; // Custom label IDs
 }
 
 /**
@@ -115,6 +117,7 @@ export interface Todo {
   status: TaskStatus;
   due_date?: string;
   tags: string[];
+  label_ids?: string[]; // Custom label IDs
   created_at: string;
   updated_at: string;
 }
@@ -235,7 +238,7 @@ export interface TodoContextType {
  */
 export interface TodoFilters {
   completed?: boolean;
-  priority?: TaskPriority;
+  label_ids?: string[];
   status?: TaskStatus;
   search?: string;
 }
@@ -349,4 +352,41 @@ export type StatusColorScheme = {
     border: string;
   };
 };
+
+// ============================================================================
+// LABEL TYPES (Custom Priority Labels)
+// ============================================================================
+
+/**
+ * Custom label for task categorization
+ * Replaces fixed priority levels with user-defined labels
+ */
+export interface Label {
+  id: string;
+  name: string;
+  color: string; // Hex color code
+  description?: string;
+  user_id: string;
+  created_at: string;
+  updated_at?: string;
+  task_count?: number;
+}
+
+/**
+ * Label creation data
+ */
+export interface LabelCreate {
+  name: string;
+  color?: string;
+  description?: string;
+}
+
+/**
+ * Label update data
+ */
+export interface LabelUpdate {
+  name?: string;
+  color?: string;
+  description?: string;
+}
 
