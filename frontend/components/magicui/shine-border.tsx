@@ -10,7 +10,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 
-interface ShineBorderProps {
+interface ShineBorderProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   className?: string;
   color?: string;
@@ -26,6 +26,8 @@ export default function ShineBorder({
   borderRadius = 8,
   borderWidth = 2,
   duration = 14,
+  onClick,
+  ...props
 }: ShineBorderProps) {
   return (
     <div
@@ -34,6 +36,8 @@ export default function ShineBorder({
         borderRadius: `${borderRadius}px`,
         padding: `${borderWidth}px`,
       }}
+      onClick={onClick}
+      {...props}
     >
       {/* Shine Effect */}
       <div
