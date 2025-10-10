@@ -169,6 +169,24 @@ check_prerequisites() {
 }
 
 #==============================================================================
+# Kill Processes on Port
+#==============================================================================
+
+kill_port() {
+    local port=$1
+    local pids=$(lsof -ti:$port 2>/dev/null)
+    
+    if [ -n "$pids" ]; then
+        print_info "Killing processes on port $port: $pids"
+        echo "$pids" | xargs kill -9 2>/dev/null
+        sleep 1
+        print_success "Port $port cleared"
+        return 0
+    fi
+    return 1
+}
+
+#==============================================================================
 # Start Backend
 #==============================================================================
 
@@ -176,6 +194,9 @@ start_backend() {
     print_section "🔧 Starting Backend API"
     
     cd "$BACKEND_DIR"
+    
+    # Kill any processes on port 8000
+    kill_port 8000
     
     # Check if backend is already running
     if [ -f "$BACKEND_PID_FILE" ]; then
@@ -231,6 +252,9 @@ start_frontend() {
     print_section "🎨 Starting Frontend Development Server"
     
     cd "$FRONTEND_DIR"
+    
+    # Kill any processes on port 3000
+    kill_port 3000
     
     # Check if frontend is already running
     if [ -f "$FRONTEND_PID_FILE" ]; then

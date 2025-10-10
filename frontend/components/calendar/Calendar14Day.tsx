@@ -150,7 +150,7 @@ export default function Calendar14Day({ onDaySelect, selectedDate, refreshKey }:
     const labelsToShow = Array.from(labelCounts.values()).slice(0, 5);
 
     return (
-      <div className="absolute top-6 sm:top-8 right-2.75 sm:right-4 flex flex-col gap-1 items-center">
+      <div className="absolute top-8 sm:top-10 right-2.25 sm:right-3.75 flex flex-col gap-1 items-center">
         {labelsToShow.map(({ label, count }, index) => (
           <div
             key={`${label.id}-${index}`}

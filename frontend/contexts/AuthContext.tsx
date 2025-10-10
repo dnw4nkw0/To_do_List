@@ -68,11 +68,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           setUser(userData);
           setIsAuthenticated(true);
         } catch (error) {
-          // Token invalid or expired
-          console.error('Failed to load user:', error);
+          // Token invalid or expired - this is expected behavior
+          // Silently clear the invalid token
           api.removeAuthToken();
           setUser(null);
           setIsAuthenticated(false);
+          // Only log in development mode
+          if (process.env.NODE_ENV === 'development') {
+            console.log('Session expired or invalid token - cleared authentication state');
+          }
         }
       }
       
