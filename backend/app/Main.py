@@ -22,14 +22,21 @@ NIST CSF Compliance:
 - RS.CO-3: Information shared according to response plans
 """
 
-from fastapi import FastAPI, HTTPException, status, Depends
+from fastapi import FastAPI, HTTPException, status, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import JSONResponse
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 from bson import ObjectId
 from typing import List, Optional
 import os
+import logging
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 
 # Import local modules
 from app.database import (
@@ -62,6 +69,16 @@ from app.auth import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     get_password_strength_score
 )
+from app.security_utils import (
+    sanitize_string_input,
+    sanitize_object_id,
+    sanitize_error_message,
+    log_security_event,
+    log_authentication_attempt,
+    log_authorization_check,
+    log_data_access,
+    get_client_ip
+)
 
 
 # ============================================================================
@@ -93,8 +110,17 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,  # Frontend URLs
     allow_credentials=True,  # Allow cookies and authentication headers
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # Allowed HTTP methods
-    allow_headers=["*"],  # Allow all headers (Authorization, Content-Type, etc.)
-    expose_headers=["*"],  # Expose all response headers to frontend
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "Origin",
+        "User-Agent",
+        "DNT",
+        "Cache-Control",
+        "X-Requested-With"
+    ],  # Restricted headers for security
+    expose_headers=["Content-Type", "Authorization"],  # Limited exposed headers
     max_age=3600,  # Cache preflight requests for 1 hour
 )
 
@@ -255,7 +281,7 @@ def health_check_endpoint():
     
     return {
         "status": "healthy" if db_health["status"] == "healthy" else "degraded",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "database": db_health,
         "api": {
             "version": "2.0.0",
@@ -275,16 +301,17 @@ def health_check_endpoint():
     tags=["Authentication"],
     summary="Register New User"
 )
-async def register_user(user_data: UserCreate):
+async def register_user(user_data: UserCreate, request: Request = None):
     """
     Register a new user account
     
     Process:
     1. Validate user data (Pydantic handles this)
-    2. Check if username/email already exists
-    3. Hash the password (never store plain text)
-    4. Create user in database
-    5. Return user information (excluding password)
+    2. Sanitize inputs to prevent injection
+    3. Check if username/email already exists
+    4. Hash the password (never store plain text)
+    5. Create user in database
+    6. Return user information (excluding password)
     
     Password Requirements:
     - Minimum 8 characters
@@ -293,17 +320,29 @@ async def register_user(user_data: UserCreate):
     - At least one digit
     
     NIST CSF: PR.AC-1 - Identity and credentials management
+    Security: Input sanitization and audit logging
     """
+    client_ip = get_client_ip(request) if request else None
+    username_sanitized = sanitize_string_input(user_data.username.lower(), max_length=50)
+    email_sanitized = sanitize_string_input(user_data.email.lower(), max_length=100)
+    
     try:
         users_collection = get_users_collection()
         
         # Check if username already exists
         # Usernames are case-insensitive
         existing_user = users_collection.find_one({
-            "username": user_data.username.lower()
+            "username": username_sanitized
         })
         
         if existing_user:
+            log_security_event(
+                event_type="registration_failed",
+                username=username_sanitized,
+                status="failure",
+                ip_address=client_ip,
+                details={"reason": "Username already exists"}
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Username already registered"
@@ -311,10 +350,17 @@ async def register_user(user_data: UserCreate):
         
         # Check if email already exists
         existing_email = users_collection.find_one({
-            "email": user_data.email.lower()
+            "email": email_sanitized
         })
         
         if existing_email:
+            log_security_event(
+                event_type="registration_failed",
+                username=username_sanitized,
+                status="failure",
+                ip_address=client_ip,
+                details={"reason": "Email already exists"}
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Email already registered"
@@ -326,17 +372,26 @@ async def register_user(user_data: UserCreate):
         
         # Create user document
         user_doc = {
-            "username": user_data.username.lower(),
-            "email": user_data.email.lower(),
-            "full_name": user_data.full_name,
+            "username": username_sanitized,
+            "email": email_sanitized,
+            "full_name": sanitize_string_input(user_data.full_name, max_length=100),
             "hashed_password": hashed_password,
-            "created_at": datetime.utcnow(),
+            "created_at": datetime.now(timezone.utc),
             "is_active": True,
             "last_login": None
         }
         
         # Insert user into database
         result = users_collection.insert_one(user_doc)
+        
+        # Log successful registration
+        log_security_event(
+            event_type="user_registered",
+            user_id=str(result.inserted_id),
+            username=username_sanitized,
+            status="success",
+            ip_address=client_ip
+        )
         
         # Return user response (excluding password)
         user_doc["id"] = str(result.inserted_id)
@@ -346,10 +401,19 @@ async def register_user(user_data: UserCreate):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error registering user: {e}")
+        # Log error internally
+        log_security_event(
+            event_type="registration_error",
+            username=username_sanitized if 'username_sanitized' in locals() else "unknown",
+            status="failure",
+            ip_address=client_ip,
+            details={"error": str(e)[:200]}
+        )
+        
+        # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error creating user account"
+            detail=sanitize_error_message(e, show_details=False)
         )
 
 
@@ -359,7 +423,7 @@ async def register_user(user_data: UserCreate):
     tags=["Authentication"],
     summary="User Login"
 )
-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = None):
     """
     Authenticate user and return JWT access token
     
@@ -373,34 +437,72 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
     Authorization: Bearer <token>
     
     NIST CSF: PR.AC-7 - Users authenticated
+    Security: Includes audit logging and input sanitization
     """
-    # Authenticate user with username and password
-    user = authenticate_user(form_data.username, form_data.password)
+    client_ip = get_client_ip(request) if request else None
+    username_sanitized = sanitize_string_input(form_data.username, max_length=100)
     
-    if not user:
-        # Return generic error message
-        # Don't reveal whether username or password was wrong (security best practice)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
+    try:
+        # Authenticate user with username and password
+        user = authenticate_user(username_sanitized, form_data.password)
+        
+        if not user:
+            # Log failed authentication attempt
+            log_authentication_attempt(
+                username=username_sanitized,
+                success=False,
+                ip_address=client_ip,
+                reason="Invalid credentials"
+            )
+            
+            # Return generic error message
+            # Don't reveal whether username or password was wrong (security best practice)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect username or password",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        
+        # Log successful authentication
+        log_authentication_attempt(
+            username=username_sanitized,
+            success=True,
+            ip_address=client_ip
         )
-    
-    # Create JWT access token
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={
-            "sub": user.username,
-            "user_id": str(user.id)
-        },
-        expires_delta=access_token_expires
-    )
-    
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60  # Convert to seconds
-    }
+        
+        # Create JWT access token
+        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        access_token = create_access_token(
+            data={
+                "sub": user.username,
+                "user_id": str(user.id)
+            },
+            expires_delta=access_token_expires
+        )
+        
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60  # Convert to seconds
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        # Log error internally
+        log_security_event(
+            event_type="login_error",
+            username=username_sanitized,
+            status="failure",
+            ip_address=client_ip,
+            details={"error": str(e)[:200]}
+        )
+        
+        # Return sanitized error
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=sanitize_error_message(e, show_details=False)
+        )
 
 
 @app.get(
@@ -460,29 +562,38 @@ async def check_password_strength(password: str):
 )
 async def create_todo(
     todo: TodoCreate,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    request: Request = None
 ):
     """
     Create a new todo item
     
     Process:
     1. Validate todo data (Pydantic)
-    2. Add user_id to associate todo with current user
-    3. Add timestamps
-    4. Insert into database
-    5. Return created todo
+    2. Sanitize inputs to prevent injection
+    3. Add user_id to associate todo with current user
+    4. Add timestamps
+    5. Insert into database
+    6. Return created todo
     
     Authorization: User can only create todos for themselves
     NIST CSF: PR.AC-4 - Access permissions managed
+    Security: Input sanitization and audit logging
     """
+    client_ip = get_client_ip(request) if request else None
+    
     try:
         todos_collection = get_todos_collection()
         
-        # Create todo document
+        # Create todo document with sanitized inputs
         todo_dict = todo.dict()
+        todo_dict["title"] = sanitize_string_input(todo_dict["title"], max_length=200)
+        if todo_dict.get("description"):
+            todo_dict["description"] = sanitize_string_input(todo_dict["description"], max_length=1000)
+        
         todo_dict["user_id"] = str(current_user.id)
-        todo_dict["created_at"] = datetime.utcnow()
-        todo_dict["updated_at"] = datetime.utcnow()
+        todo_dict["created_at"] = datetime.now(timezone.utc)
+        todo_dict["updated_at"] = datetime.now(timezone.utc)
         
         # Convert date to datetime for MongoDB storage if present
         if todo_dict.get("due_date"):
@@ -494,6 +605,15 @@ async def create_todo(
         # Insert into database
         result = todos_collection.insert_one(todo_dict)
         
+        # Log data access
+        log_data_access(
+            user_id=str(current_user.id),
+            resource_type="todo",
+            action="create",
+            resource_id=str(result.inserted_id),
+            ip_address=client_ip
+        )
+        
         # Prepare response
         todo_dict["id"] = str(result.inserted_id)
         
@@ -504,10 +624,19 @@ async def create_todo(
         return TodoResponse(**todo_dict)
         
     except Exception as e:
-        print(f"Error creating todo: {e}")
+        # Log error internally
+        log_security_event(
+            event_type="todo_create_error",
+            user_id=str(current_user.id),
+            status="failure",
+            ip_address=client_ip,
+            details={"error": str(e)[:200]}
+        )
+        
+        # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error creating todo: {str(e)}"
+            detail=sanitize_error_message(e, show_details=False)
         )
 
 
@@ -586,24 +715,35 @@ async def get_todos(
 )
 async def get_todo(
     todo_id: str,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    request: Request = None
 ):
     """
     Get a specific todo by ID
     
     Authorization: User can only access their own todos
     NIST CSF: PR.AC-4 - Access permissions managed
+    Security: ID validation and sanitization
     """
+    client_ip = get_client_ip(request) if request else None
+    todo_id_sanitized = sanitize_object_id(todo_id)
+    
     try:
+        if not todo_id_sanitized:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid task ID format"
+            )
+        
         todos_collection = get_todos_collection()
         
         # Validate ObjectId format
         try:
-            object_id = ObjectId(todo_id)
+            object_id = ObjectId(todo_id_sanitized)
         except Exception:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid todo ID format"
+                detail="Invalid task ID format"
             )
         
         # Fetch todo
@@ -612,11 +752,23 @@ async def get_todo(
         if not todo:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Todo with id {todo_id} not found"
+                detail="Task not found"
             )
         
         # Verify ownership
-        require_resource_ownership(todo["user_id"], current_user)
+        if todo["user_id"] != str(current_user.id):
+            log_authorization_check(
+                user_id=str(current_user.id),
+                resource_type="todo",
+                resource_id=todo_id_sanitized,
+                action="read",
+                granted=False,
+                ip_address=client_ip
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied"
+            )
         
         # Format response
         todo["id"] = str(todo["_id"])
@@ -629,10 +781,20 @@ async def get_todo(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error fetching todo: {e}")
+        # Log error internally
+        log_security_event(
+            event_type="todo_fetch_error",
+            user_id=str(current_user.id),
+            resource_id=todo_id_sanitized,
+            status="failure",
+            ip_address=client_ip,
+            details={"error": str(e)[:200]}
+        )
+        
+        # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error fetching todo: {str(e)}"
+            detail=sanitize_error_message(e, show_details=False)
         )
 
 
@@ -645,7 +807,8 @@ async def get_todo(
 async def update_todo(
     todo_id: str,
     todo_update: TodoUpdate,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    request: Request = None
 ):
     """
     Update an existing todo
@@ -654,17 +817,27 @@ async def update_todo(
     
     Authorization: User can only update their own todos
     NIST CSF: PR.AC-4 - Access permissions managed
+    Security: Input sanitization and audit logging
     """
+    client_ip = get_client_ip(request) if request else None
+    todo_id_sanitized = sanitize_object_id(todo_id)
+    
     try:
+        if not todo_id_sanitized:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid task ID format"
+            )
+        
         todos_collection = get_todos_collection()
         
         # Validate ObjectId format
         try:
-            object_id = ObjectId(todo_id)
+            object_id = ObjectId(todo_id_sanitized)
         except Exception:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid todo ID format"
+                detail="Invalid task ID format"
             )
         
         # Check if todo exists and verify ownership
@@ -673,14 +846,34 @@ async def update_todo(
         if not existing_todo:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Todo with id {todo_id} not found"
+                detail="Task not found"
             )
         
         # Verify ownership
-        require_resource_ownership(existing_todo["user_id"], current_user)
+        if existing_todo["user_id"] != str(current_user.id):
+            log_authorization_check(
+                user_id=str(current_user.id),
+                resource_type="todo",
+                resource_id=todo_id_sanitized,
+                action="update",
+                granted=False,
+                ip_address=client_ip
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied"
+            )
         
-        # Build update data
-        update_data = {k: v for k, v in todo_update.dict().items() if v is not None}
+        # Build update data with sanitization
+        update_data = {}
+        for k, v in todo_update.dict().items():
+            if v is not None:
+                if k == "title":
+                    update_data[k] = sanitize_string_input(v, max_length=200)
+                elif k == "description":
+                    update_data[k] = sanitize_string_input(v, max_length=1000)
+                else:
+                    update_data[k] = v
         
         if not update_data:
             raise HTTPException(
@@ -696,7 +889,7 @@ async def update_todo(
             )
         
         # Add updated_at timestamp
-        update_data["updated_at"] = datetime.utcnow()
+        update_data["updated_at"] = datetime.now(timezone.utc)
         
         # Update in database
         result = todos_collection.update_one(
@@ -707,8 +900,17 @@ async def update_todo(
         if result.matched_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Todo with id {todo_id} not found"
+                detail="Task not found"
             )
+        
+        # Log data access
+        log_data_access(
+            user_id=str(current_user.id),
+            resource_type="todo",
+            action="update",
+            resource_id=todo_id_sanitized,
+            ip_address=client_ip
+        )
         
         # Fetch and return updated todo
         updated_todo = todos_collection.find_one({"_id": object_id})
@@ -723,10 +925,20 @@ async def update_todo(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error updating todo: {e}")
+        # Log error internally
+        log_security_event(
+            event_type="todo_update_error",
+            user_id=str(current_user.id),
+            resource_id=todo_id_sanitized,
+            status="failure",
+            ip_address=client_ip,
+            details={"error": str(e)[:200]}
+        )
+        
+        # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error updating todo: {str(e)}"
+            detail=sanitize_error_message(e, show_details=False)
         )
 
 
@@ -1027,7 +1239,7 @@ async def get_user_stats(current_user = Depends(get_current_active_user)):
         overdue = todos_collection.count_documents({
             **user_query,
             "completed": False,
-            "due_date": {"$lt": datetime.utcnow()}
+            "due_date": {"$lt": datetime.now(timezone.utc)}
         })
         
         # Tasks due today

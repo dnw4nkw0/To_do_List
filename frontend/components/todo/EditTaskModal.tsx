@@ -2,6 +2,7 @@
  * Edit Task Modal Component
  * =========================
  * Modal for editing existing tasks with full CRUD capabilities
+ * Themed with cosmic light/dark mode
  */
 
 'use client';
@@ -9,6 +10,8 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '@/lib/api/client';
 import type { Todo } from '@/types';
+import RippleButton from '@/components/magicui/ripple-button';
+import ShineBorder from '@/components/magicui/shine-border';
 
 interface EditTaskModalProps {
   isOpen: boolean;
@@ -19,7 +22,7 @@ interface EditTaskModalProps {
 }
 
 const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', color: '#9CA3AF' },
+  { value: 'low', label: 'Low', color: '#A855F7' },
   { value: 'medium', label: 'Medium', color: '#3B82F6' },
   { value: 'high', label: 'High', color: '#F97316' },
   { value: 'urgent', label: 'Urgent', color: '#EF4444' }
@@ -127,242 +130,385 @@ export default function EditTaskModal({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm" 
+      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm"
+      style={{ background: 'rgba(0, 0, 0, 0.6)' }}
       onClick={onClose}
     >
-      <div 
-        className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto border-2 border-blue-800 dark:border-blue-600"
-        onClick={(e) => e.stopPropagation()}
+      <ShineBorder
+        className="max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl"
+        color="var(--gradient-stellar)"
+        borderWidth={2}
+        duration={14}
+        onClick={(e: React.MouseEvent) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-800 dark:bg-blue-600 rounded-full flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-black dark:text-white">Edit Task</h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+        <div style={{ background: 'var(--card-bg)' }}>
+          {/* Header */}
+          <div 
+            className="flex items-center justify-between p-6"
+            style={{ borderBottom: `1px solid var(--border)` }}
           >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {error && (
-            <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg">
-              <p className="text-sm">{error}</p>
+            <div className="flex items-center gap-3">
+              <div 
+                className="w-12 h-12 rounded-full flex items-center justify-center shadow-lg"
+                style={{ background: 'var(--gradient-stellar)' }}
+              >
+                <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+              </div>
+              <h2 
+                className="text-2xl font-bold"
+                style={{ color: 'var(--foreground)' }}
+              >
+                ✏️ Edit Task
+              </h2>
             </div>
-          )}
-
-          {/* Title */}
-          <div>
-            <label className="block text-sm font-semibold text-black dark:text-white mb-2">
-              Task Title *
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-800 dark:focus:ring-blue-600 focus:border-blue-800 dark:focus:border-blue-600 text-black dark:text-white bg-white dark:bg-gray-800 transition"
-              placeholder="Enter task title"
-            />
-          </div>
-
-          {/* Description */}
-          <div>
-            <label className="block text-sm font-semibold text-black dark:text-white mb-2">
-              Description
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              rows={3}
-              className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-800 dark:focus:ring-blue-600 focus:border-blue-800 dark:focus:border-blue-600 text-black dark:text-white bg-white dark:bg-gray-800 transition"
-              placeholder="Add task details..."
-            />
-          </div>
-
-          {/* Due Date */}
-          <div>
-            <label className="block text-sm font-semibold text-black dark:text-white mb-2">
-              Due Date
-            </label>
-            <input
-              type="date"
-              value={formData.due_date}
-              onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
-              className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-800 dark:focus:ring-blue-600 focus:border-blue-800 dark:focus:border-blue-600 text-black dark:text-white bg-white dark:bg-gray-800 transition"
-            />
-          </div>
-
-          {/* Status */}
-          <div>
-            <label className="block text-sm font-semibold text-black dark:text-white mb-3">
-              Status
-            </label>
-            <div className="grid grid-cols-3 gap-3">
-              {STATUS_OPTIONS.map((status) => (
-                <button
-                  key={status.value}
-                  type="button"
-                  onClick={() => setFormData({ ...formData, status: status.value as any })}
-                  className={`px-4 py-3 rounded-lg font-medium transition-all border-2 ${
-                    formData.status === status.value
-                      ? 'border-blue-800 dark:border-blue-600 bg-blue-50 dark:bg-blue-950 text-black dark:text-white shadow-lg'
-                      : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:border-blue-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-center gap-2">
-                    <span className="text-xl">{status.icon}</span>
-                    <span className="text-sm">{status.label}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Priority */}
-          <div>
-            <label className="block text-sm font-semibold text-black dark:text-white mb-3">
-              Priority Level
-            </label>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {PRIORITY_OPTIONS.map((priority) => (
-                <button
-                  key={priority.value}
-                  type="button"
-                  onClick={() => setFormData({ ...formData, priority: priority.value as any })}
-                  className={`px-4 py-3 rounded-lg font-medium transition-all border-2 ${
-                    formData.priority === priority.value
-                      ? 'border-blue-800 dark:border-blue-600 bg-blue-50 dark:bg-blue-950 text-black dark:text-white shadow-lg'
-                      : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:border-blue-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-center gap-2">
-                    <div 
-                      className="w-3 h-3 rounded-full"
-                      style={{ backgroundColor: priority.color }}
-                    />
-                    <span>{priority.label}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Color Picker */}
-          <div>
-            <label className="block text-sm font-semibold text-black dark:text-white mb-3">
-              Dot Color (for calendar)
-            </label>
-            <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
-              {COLOR_OPTIONS.map((color) => (
-                <button
-                  key={color.value}
-                  type="button"
-                  onClick={() => setFormData({ ...formData, color: color.value })}
-                  className={`relative w-full aspect-square rounded-lg transition-all ${
-                    formData.color === color.value
-                      ? 'ring-4 ring-blue-800 dark:ring-blue-600 ring-offset-2 dark:ring-offset-gray-900 scale-110'
-                      : 'hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: color.value }}
-                  title={color.name}
-                >
-                  {formData.color === color.value && (
-                    <svg className="w-full h-full text-white p-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                    </svg>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-3 pt-4">
-            {/* Delete Button */}
             <button
-              type="button"
-              onClick={() => setShowDeleteConfirm(true)}
-              className="px-6 py-3 border-2 border-red-500 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition font-semibold flex items-center gap-2"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-              Delete
-            </button>
-
-            {/* Cancel Button */}
-            <button
-              type="button"
               onClick={onClose}
-              className="flex-1 px-6 py-3 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition font-semibold"
+              className="p-2 rounded-lg transition-all hover:scale-110"
+              style={{ color: 'var(--gray-600)' }}
+              aria-label="Close modal"
             >
-              Cancel
-            </button>
-
-            {/* Save Button */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="flex-1 px-6 py-3 bg-blue-800 dark:bg-blue-600 text-white rounded-lg hover:bg-blue-900 dark:hover:bg-blue-500 transition font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isLoading ? 'Saving...' : 'Save Changes'}
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
             </button>
           </div>
-        </form>
-      </div>
+
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="p-6 space-y-6">
+            {error && (
+              <div 
+                className="px-4 py-3 rounded-lg border"
+                style={{ 
+                  background: 'var(--error-light)', 
+                  borderColor: 'var(--error)',
+                  color: 'var(--error)'
+                }}
+              >
+                <p className="text-sm font-medium">{error}</p>
+              </div>
+            )}
+
+            {/* Title */}
+            <div>
+              <label 
+                className="block text-sm font-semibold mb-2"
+                style={{ color: 'var(--foreground)' }}
+              >
+                Task Title *
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.title}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                className="w-full px-4 py-3 rounded-lg transition-all"
+                style={{
+                  border: `2px solid var(--border)`,
+                  background: 'var(--input-bg)',
+                  color: 'var(--foreground)'
+                }}
+                placeholder="Enter task title"
+              />
+            </div>
+
+            {/* Description */}
+            <div>
+              <label 
+                className="block text-sm font-semibold mb-2"
+                style={{ color: 'var(--foreground)' }}
+              >
+                Description
+              </label>
+              <textarea
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                rows={3}
+                className="w-full px-4 py-3 rounded-lg transition-all"
+                style={{
+                  border: `2px solid var(--border)`,
+                  background: 'var(--input-bg)',
+                  color: 'var(--foreground)'
+                }}
+                placeholder="Add task details..."
+              />
+            </div>
+
+            {/* Due Date */}
+            <div>
+              <label 
+                className="block text-sm font-semibold mb-2"
+                style={{ color: 'var(--foreground)' }}
+              >
+                📅 Due Date
+              </label>
+              <input
+                type="date"
+                value={formData.due_date}
+                onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+                className="w-full px-4 py-3 rounded-lg transition-all"
+                style={{
+                  border: `2px solid var(--border)`,
+                  background: 'var(--input-bg)',
+                  color: 'var(--foreground)'
+                }}
+              />
+            </div>
+
+            {/* Status */}
+            <div>
+              <label 
+                className="block text-sm font-semibold mb-3"
+                style={{ color: 'var(--foreground)' }}
+              >
+                📊 Status
+              </label>
+              <div className="grid grid-cols-3 gap-3">
+                {STATUS_OPTIONS.map((status) => (
+                  <RippleButton
+                    key={status.value}
+                    onClick={() => setFormData({ ...formData, status: status.value as any })}
+                    className="px-4 py-3 rounded-lg font-medium transition-all"
+                    style={{
+                      border: formData.status === status.value 
+                        ? `2px solid var(--accent)`
+                        : `2px solid var(--border)`,
+                      background: formData.status === status.value 
+                        ? 'var(--accent-light)'
+                        : 'var(--card-bg)',
+                      color: 'var(--foreground)',
+                      boxShadow: formData.status === status.value 
+                        ? '0 4px 12px rgba(6, 182, 212, 0.3)'
+                        : 'none'
+                    }}
+                    rippleColor="rgba(6, 182, 212, 0.4)"
+                  >
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-lg">{status.icon}</span>
+                      <span className="text-sm">{status.label}</span>
+                    </div>
+                  </RippleButton>
+                ))}
+              </div>
+            </div>
+
+            {/* Priority */}
+            <div>
+              <label 
+                className="block text-sm font-semibold mb-3"
+                style={{ color: 'var(--foreground)' }}
+              >
+                ⚡ Priority Level
+              </label>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {PRIORITY_OPTIONS.map((priority) => (
+                  <RippleButton
+                    key={priority.value}
+                    onClick={() => setFormData({ ...formData, priority: priority.value as any })}
+                    className="px-4 py-3 rounded-lg font-medium transition-all"
+                    style={{
+                      border: formData.priority === priority.value 
+                        ? `2px solid ${priority.color}`
+                        : `2px solid var(--border)`,
+                      background: formData.priority === priority.value 
+                        ? `${priority.color}15`
+                        : 'var(--card-bg)',
+                      color: 'var(--foreground)',
+                      boxShadow: formData.priority === priority.value 
+                        ? `0 4px 12px ${priority.color}40`
+                        : 'none'
+                    }}
+                    rippleColor={`${priority.color}60`}
+                  >
+                    <div className="flex items-center justify-center gap-2">
+                      <div 
+                        className="w-3 h-3 rounded-full shadow-md"
+                        style={{ backgroundColor: priority.color }}
+                      />
+                      <span>{priority.label}</span>
+                    </div>
+                  </RippleButton>
+                ))}
+              </div>
+            </div>
+
+            {/* Color Picker */}
+            <div>
+              <label 
+                className="block text-sm font-semibold mb-3"
+                style={{ color: 'var(--foreground)' }}
+              >
+                🎨 Dot Color (for calendar)
+              </label>
+              <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
+                {COLOR_OPTIONS.map((color) => (
+                  <button
+                    key={color.value}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, color: color.value })}
+                    className="relative w-full aspect-square rounded-lg transition-all hover:scale-105"
+                    style={{ 
+                      backgroundColor: color.value,
+                      boxShadow: formData.color === color.value 
+                        ? `0 0 0 4px var(--accent), 0 4px 12px ${color.value}60`
+                        : '0 2px 4px rgba(0,0,0,0.1)',
+                      transform: formData.color === color.value ? 'scale(1.1)' : 'scale(1)'
+                    }}
+                    title={color.name}
+                  >
+                    {formData.color === color.value && (
+                      <svg className="w-full h-full text-white p-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex gap-3 pt-4">
+              {/* Delete Button */}
+              <RippleButton
+                onClick={() => setShowDeleteConfirm(true)}
+                className="px-6 py-3 rounded-lg font-semibold flex items-center gap-2 transition-all"
+                style={{
+                  border: '2px solid var(--error)',
+                  background: 'var(--card-bg)',
+                  color: 'var(--error)'
+                }}
+                rippleColor="rgba(239, 68, 68, 0.3)"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                Delete
+              </RippleButton>
+
+              {/* Cancel Button */}
+              <RippleButton
+                onClick={onClose}
+                className="flex-1 px-6 py-3 rounded-lg font-semibold transition-all"
+                style={{
+                  border: `2px solid var(--border)`,
+                  background: 'var(--card-bg)',
+                  color: 'var(--gray-600)'
+                }}
+                rippleColor="rgba(128, 128, 128, 0.3)"
+              >
+                Cancel
+              </RippleButton>
+
+              {/* Save Button */}
+              <RippleButton
+                onClick={handleSubmit}
+                disabled={isLoading}
+                className="flex-1 px-6 py-3 rounded-lg font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                style={{
+                  background: 'var(--gradient-stellar)',
+                  color: '#FFFFFF',
+                  boxShadow: '0 4px 14px rgba(6, 182, 212, 0.5)'
+                }}
+                rippleColor="rgba(255, 255, 255, 0.6)"
+              >
+                {isLoading ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Saving...
+                  </span>
+                ) : (
+                  '💾 Save Changes'
+                )}
+              </RippleButton>
+            </div>
+          </form>
+        </div>
+      </ShineBorder>
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (
         <div 
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black bg-opacity-70 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center backdrop-blur-sm"
+          style={{ background: 'rgba(0, 0, 0, 0.7)' }}
           onClick={() => setShowDeleteConfirm(false)}
         >
-          <div 
-            className="bg-white dark:bg-gray-900 rounded-xl shadow-2xl max-w-md w-full mx-4 p-6 border-2 border-red-500"
-            onClick={(e) => e.stopPropagation()}
+          <ShineBorder
+            className="max-w-md w-full mx-4 rounded-xl shadow-2xl"
+            color="#EF4444"
+            borderWidth={2}
+            duration={10}
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
           >
-            <div className="text-center">
-              <div className="w-16 h-16 bg-red-100 dark:bg-red-900 rounded-full mx-auto mb-4 flex items-center justify-center">
-                <svg className="w-8 h-8 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-              </div>
-              <h3 className="text-xl font-bold text-black dark:text-white mb-2">
-                Delete Task?
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400 mb-6">
-                Are you sure you want to delete "{task.title}"? This action cannot be undone.
-              </p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowDeleteConfirm(false)}
-                  disabled={isDeleting}
-                  className="flex-1 px-4 py-2 border-2 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition font-semibold"
+            <div 
+              className="p-6"
+              style={{ background: 'var(--card-bg)' }}
+            >
+              <div className="text-center">
+                <div 
+                  className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center"
+                  style={{ background: 'var(--error-light)' }}
                 >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleDelete}
-                  disabled={isDeleting}
-                  className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                  <svg className="w-8 h-8" style={{ color: 'var(--error)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                </div>
+                <h3 
+                  className="text-xl font-bold mb-2"
+                  style={{ color: 'var(--foreground)' }}
                 >
-                  {isDeleting ? 'Deleting...' : 'Delete'}
-                </button>
+                  Delete Task?
+                </h3>
+                <p 
+                  className="mb-6"
+                  style={{ color: 'var(--gray-600)' }}
+                >
+                  Are you sure you want to delete "{task.title}"? This action cannot be undone.
+                </p>
+                <div className="flex gap-3">
+                  <RippleButton
+                    onClick={() => setShowDeleteConfirm(false)}
+                    disabled={isDeleting}
+                    className="flex-1 px-4 py-2 rounded-lg font-semibold transition-all"
+                    style={{
+                      border: `2px solid var(--border)`,
+                      background: 'var(--card-bg)',
+                      color: 'var(--gray-600)'
+                    }}
+                    rippleColor="rgba(128, 128, 128, 0.3)"
+                  >
+                    Cancel
+                  </RippleButton>
+                  <RippleButton
+                    onClick={handleDelete}
+                    disabled={isDeleting}
+                    className="flex-1 px-4 py-2 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    style={{
+                      background: 'var(--error)',
+                      color: '#FFFFFF',
+                      boxShadow: '0 4px 12px rgba(239, 68, 68, 0.4)'
+                    }}
+                    rippleColor="rgba(255, 255, 255, 0.6)"
+                  >
+                    {isDeleting ? (
+                      <span className="flex items-center justify-center gap-2">
+                        <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Deleting...
+                      </span>
+                    ) : (
+                      'Delete'
+                    )}
+                  </RippleButton>
+                </div>
               </div>
             </div>
-          </div>
+          </ShineBorder>
         </div>
       )}
     </div>

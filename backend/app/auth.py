@@ -16,7 +16,7 @@ NIST CSF Compliance:
 - PR.DS-1: Data-at-rest protection (password hashing)
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -130,14 +130,14 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     
     # Calculate expiration time
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     
     # Add expiration and issued-at timestamps to the payload
     to_encode.update({
         "exp": expire,
-        "iat": datetime.utcnow()
+        "iat": datetime.now(timezone.utc)
     })
     
     # Encode the JWT token
@@ -242,7 +242,7 @@ def authenticate_user(username: str, password: str) -> Optional[UserInDB]:
         # Update last login timestamp
         users_collection.update_one(
             {"_id": ObjectId(user_doc["_id"])},
-            {"$set": {"last_login": datetime.utcnow()}}
+            {"$set": {"last_login": datetime.now(timezone.utc)}}
         )
         
         # Return user object
@@ -418,7 +418,7 @@ def validate_token_expiry(token_data: TokenData) -> bool:
     if token_data.exp is None:
         return False
     
-    return datetime.utcnow() < token_data.exp
+    return datetime.now(timezone.utc) < token_data.exp
 
 
 def generate_password_reset_token(user_id: str) -> str:
