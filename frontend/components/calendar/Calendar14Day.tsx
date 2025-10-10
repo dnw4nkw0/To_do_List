@@ -120,16 +120,16 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
     const dotsToShow = sortedPriorities.slice(0, 4);
 
     return (
-      <div className="flex justify-center gap-1.5 mt-2">
+      <div className="absolute top-10 right-2 flex flex-col gap-1">
         {dotsToShow.map((priority, index) => (
           <div
             key={index}
-            className={`w-3 h-3 rounded-full shadow-sm ${getCalendarDotColor(priority)}`}
+            className={`w-2 h-2 rounded-full shadow-sm ${getCalendarDotColor(priority)}`}
             title={`${priorityCounts.get(priority)} ${priority} priority task(s)`}
           />
         ))}
         {day.task_count > 4 && (
-          <div className="w-3 h-3 rounded-full bg-gray-400 shadow-sm" title={`+${day.task_count - 4} more`} />
+          <div className="w-2 h-2 rounded-full bg-gray-400 shadow-sm" title={`+${day.task_count - 4} more`} />
         )}
       </div>
     );
@@ -139,12 +139,12 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
 
   if (isLoading) {
     return (
-      <div className="bg-white rounded-xl shadow-lg p-6">
+      <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)' }}>
         <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/3"></div>
+          <div className="h-8 rounded w-1/3" style={{ background: 'var(--gray-200)' }}></div>
           <div className="grid grid-cols-7 gap-2">
             {[...Array(14)].map((_, i) => (
-              <div key={i} className="h-20 bg-gray-200 rounded"></div>
+              <div key={i} className="h-20 rounded" style={{ background: 'var(--gray-200)' }}></div>
             ))}
           </div>
         </div>
@@ -154,12 +154,16 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
 
   if (error) {
     return (
-      <div className="bg-white rounded-xl shadow-lg p-6">
-        <div className="text-center text-red-600">
+      <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)' }}>
+        <div className="text-center" style={{ color: 'var(--error)' }}>
           <p>Error loading calendar: {error}</p>
           <button
             onClick={fetchCalendarData}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            className="mt-4 px-4 py-2 rounded-lg transition-colors"
+            style={{ 
+              background: 'linear-gradient(135deg, var(--primary), var(--accent))',
+              color: 'white'
+            }}
           >
             Retry
           </button>
@@ -173,17 +177,22 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-lg p-6">
+    <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)' }}>
       {/* Header with Navigation */}
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-gray-900">
+        <h2 className="text-2xl font-bold" style={{ color: 'var(--foreground)' }}>
           14-Day Calendar
         </h2>
         
         <div className="flex items-center gap-2">
           <button
             onClick={handlePrevious}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            className="p-2 rounded-lg transition-colors"
+            style={{ 
+              color: 'var(--foreground)',
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-200)'}
+            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
             title="Previous 14 days"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -193,14 +202,23 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
           
           <button
             onClick={handleToday}
-            className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-4 py-2 text-sm font-medium rounded-lg transition-colors"
+            style={{
+              background: 'linear-gradient(135deg, var(--primary), var(--accent))',
+              color: 'white'
+            }}
           >
             Today
           </button>
           
           <button
             onClick={handleNext}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            className="p-2 rounded-lg transition-colors"
+            style={{ 
+              color: 'var(--foreground)',
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-200)'}
+            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
             title="Next 14 days"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -222,27 +240,34 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
             <button
               key={day.date}
               onClick={() => handleDayClick(day)}
-              className={`
-                relative p-4 rounded-lg border-2 transition-all duration-200
-                hover:shadow-md hover:scale-105
-                ${isSelected ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300'}
-                ${isToday ? 'bg-blue-50 border-blue-400' : 'bg-white'}
-              `}
+              className="relative p-4 rounded-lg border-2 transition-all duration-200 hover:shadow-md hover:scale-105"
+              style={{
+                background: isSelected || isToday ? 'var(--accent-light)' : 'var(--background)',
+                borderColor: isSelected ? 'var(--accent)' : isToday ? 'var(--accent)' : '#e5e7eb'
+              }}
             >
               {/* Day of Week */}
-              <div className={`text-xs font-medium mb-1 ${isToday ? 'text-blue-600' : 'text-gray-500'}`}>
+              <div className="text-xs font-medium mb-1" style={{ 
+                color: isToday ? 'var(--accent)' : 'var(--gray-600)'
+              }}>
                 {dayOfWeek}
               </div>
 
               {/* Day of Month */}
-              <div className={`text-2xl font-bold mb-1 ${isToday ? 'text-blue-600' : 'text-gray-900'}`}>
+              <div className="text-2xl font-bold mb-1" style={{ 
+                color: isToday ? 'var(--accent)' : 'var(--foreground)'
+              }}>
                 {dayOfMonth}
               </div>
 
               {/* Task Count Badge */}
               {day.task_count > 0 && (
                 <div className="absolute top-2 right-2">
-                  <span className="inline-flex items-center justify-center w-6 h-6 text-xs font-semibold text-white bg-blue-600 rounded-full">
+                  <span className="inline-flex items-center justify-center w-6 h-6 text-xs font-semibold rounded-full" 
+                        style={{ 
+                          background: 'var(--accent)',
+                          color: 'var(--accent-foreground)'
+                        }}>
                     {day.task_count}
                   </span>
                 </div>
@@ -254,14 +279,14 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
               {/* Completion Indicator */}
               {day.completed_count > 0 && day.completed_count === day.task_count && (
                 <div className="mt-2">
-                  <span className="text-xs text-green-600 font-medium">✓ Complete</span>
+                  <span className="text-xs font-medium" style={{ color: 'var(--success)' }}>✓ Complete</span>
                 </div>
               )}
 
               {/* Partial Completion */}
               {day.completed_count > 0 && day.completed_count < day.task_count && (
                 <div className="mt-2">
-                  <span className="text-xs text-gray-500">
+                  <span className="text-xs" style={{ color: 'var(--gray-600)' }}>
                     {day.completed_count}/{day.task_count}
                   </span>
                 </div>
@@ -270,7 +295,7 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
               {/* Today Indicator */}
               {isToday && (
                 <div className="absolute bottom-1 left-1/2 transform -translate-x-1/2">
-                  <div className="w-1.5 h-1.5 bg-blue-600 rounded-full"></div>
+                  <div className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--accent)' }}></div>
                 </div>
               )}
             </button>
@@ -279,27 +304,27 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
       </div>
 
       {/* Summary */}
-      <div className="mt-6 pt-4 border-t border-gray-200">
+      <div className="mt-6 pt-4" style={{ borderTop: `1px solid var(--border)` }}>
         <div className="flex items-center justify-between text-sm">
-          <span className="text-gray-600">
-            Total Tasks: <span className="font-semibold text-gray-900">{calendarData.total_tasks}</span>
+          <span style={{ color: 'var(--gray-600)' }}>
+            Total Tasks: <span className="font-semibold" style={{ color: 'var(--foreground)' }}>{calendarData.total_tasks}</span>
           </span>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-1">
               <div className="w-2 h-2 rounded-full bg-red-500"></div>
-              <span className="text-gray-600">Urgent</span>
+              <span style={{ color: 'var(--gray-600)' }}>Urgent</span>
             </div>
             <div className="flex items-center gap-1">
               <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-              <span className="text-gray-600">High</span>
+              <span style={{ color: 'var(--gray-600)' }}>High</span>
             </div>
             <div className="flex items-center gap-1">
               <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-              <span className="text-gray-600">Medium</span>
+              <span style={{ color: 'var(--gray-600)' }}>Medium</span>
             </div>
             <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-gray-400"></div>
-              <span className="text-gray-600">Low</span>
+              <div className="w-2 h-2 rounded-full bg-purple-500"></div>
+              <span style={{ color: 'var(--gray-600)' }}>Low</span>
             </div>
           </div>
         </div>

@@ -134,7 +134,7 @@ mongodb://localhost:27017/todo_app
 
 ### 1. Navigate to Backend Directory
 ```bash
-cd /Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List/backend
+cd /path/to/To_Do_List/backend
 ```
 
 ### 2. Create Virtual Environment
@@ -180,7 +180,7 @@ cat > .env << 'EOF'
 MONGODB_URL=mongodb+srv://todoapp_user:YourPassword@todo-cluster.xxxxx.mongodb.net/todo_app?retryWrites=true&w=majority
 
 # JWT Configuration
-SECRET_KEY=your-super-secret-key-min-32-characters-long-change-in-production
+SECRET_KEY=<your-super-secret-key-min-32-characters-long-CHANGE-THIS>
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 
@@ -238,7 +238,7 @@ chmod +x start.sh
 
 ### 1. Navigate to Frontend Directory
 ```bash
-cd /Users/davidnwankwo/Documents/Notes/ASU_Revature/To_Do_List/frontend
+cd /path/to/To_Do_List/frontend
 ```
 
 ### 2. Install Dependencies
@@ -358,7 +358,7 @@ MONGODB_URL=your_mongodb_connection_string_here
 # - Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"
 # - Minimum 32 characters
 # - Keep secret! Never commit to git!
-SECRET_KEY=your_secure_secret_key_here
+SECRET_KEY=<your_secure_secret_key_here_CHANGE_THIS>
 
 # JWT algorithm (HS256 is standard)
 ALGORITHM=HS256

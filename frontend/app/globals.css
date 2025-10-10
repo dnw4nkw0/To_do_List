@@ -3,225 +3,341 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ============================================================================
-   Blue, White & Black Color Scheme
+   🌌 COSMIC NEBULA COLOR SCHEME 🌌
    ============================================================================
-   Primary Blue: #1E40AF (Blue-800)
-   Accent Blue:  #3B82F6 (Blue-500)
-   Light Blue:   #DBEAFE (Blue-100)
-   White:        #FFFFFF
-   Black:        #000000
-   Dark Gray:    #1F2937 (Gray-800)
+   Inspired by deep space nebula imagery with cosmic blue-purple gradients
+   
+   LIGHT MODE (Pearl White):
+   - Background: #FAFBFC (Pearl White)
+   - Primary: Deep Space Blues (#1E3A8A → #3B82F6)
+   - Accent: Cosmic Cyan (#06B6D4 → #22D3EE)
+   - Secondary: Nebula Purple (#7C3AED → #A855F7)
+   - Highlight: Stellar Pink (#EC4899 → #F472B6)
+   
+   DARK MODE (True OLED Black):
+   - Background: #000000 (Pure Black for OLED)
+   - Primary: Electric Cyan (#22D3EE → #67E8F9)
+   - Accent: Neon Blue (#3B82F6 → #60A5FA)
+   - Secondary: Cosmic Purple (#A855F7 → #C084FC)
+   - Highlight: Hot Magenta (#E879F9 → #F0ABFC)
    ============================================================================ */
 
 :root {
-  /* Core colors - Light Mode */
-
-  /* Brand colors - Light Mode */
-  --primary: oklch(0.205 0 0);        /* Deep blue */
-  --primary-hover: #1E3A8A;  /* Darker blue on hover */
-  --accent: oklch(0.97 0 0);         /* Bright blue */
-  --accent-light: #DBEAFE;   /* Light blue background */
-
-  /* Neutral colors - Light Mode */
-  --gray-dark: #1F2937;
-  --gray-medium: #6B7280;
-  --gray-light: #F3F4F6;
-  --card-bg: #FFFFFF;
-  --card-border: #1E40AF;
-
+  /* ========== LIGHT MODE (Pearl White) ========== */
+  
+  /* Core backgrounds */
+  --background: #FAFBFC;           /* Pearl white - soft and elegant */
+  --foreground: #1E293B;           /* Deep slate for text */
+  
+  /* Primary gradient - Deep Space Blue */
+  --primary: #1E3A8A;              /* Deep blue */
+  --primary-hover: #1E40AF;        /* Slightly lighter */
+  --primary-foreground: #FFFFFF;
+  --primary-light: #DBEAFE;        /* Light blue tint */
+  
+  /* Accent gradient - Cosmic Cyan */
+  --accent: #06B6D4;               /* Bright cyan */
+  --accent-hover: #0891B2;         /* Darker cyan */
+  --accent-foreground: #FFFFFF;
+  --accent-light: #CFFAFE;         /* Light cyan tint */
+  
+  /* Secondary gradient - Nebula Purple */
+  --secondary: #7C3AED;            /* Rich purple */
+  --secondary-hover: #6D28D9;      /* Deeper purple */
+  --secondary-foreground: #FFFFFF;
+  --secondary-light: #EDE9FE;      /* Light purple tint */
+  
+  /* Highlight - Stellar Pink */
+  --highlight: #EC4899;            /* Hot pink */
+  --highlight-hover: #DB2777;      /* Deeper pink */
+  --highlight-foreground: #FFFFFF;
+  --highlight-light: #FCE7F3;      /* Light pink tint */
+  
+  /* Surface colors */
+  --card-bg: #FFFFFF;              /* Pure white cards */
+  --card-border: #E2E8F0;          /* Soft border */
+  --card-shadow: rgba(30, 58, 138, 0.08);
+  
+  /* Neutral grays - cool toned */
+  --gray-50: #F8FAFC;
+  --gray-100: #F1F5F9;
+  --gray-200: #E2E8F0;
+  --gray-300: #CBD5E1;
+  --gray-400: #94A3B8;
+  --gray-500: #64748B;
+  --gray-600: #475569;
+  --gray-700: #334155;
+  --gray-800: #1E293B;
+  --gray-900: #0F172A;
+  
   /* Semantic colors */
-  --success: #10B981;
-  --warning: #F59E0B;
-  --error: #EF4444;
-  --info: #3B82F6;
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --success: #10B981;              /* Emerald green */
+  --success-light: #D1FAE5;
+  --warning: #F59E0B;              /* Amber */
+  --warning-light: #FEF3C7;
+  --error: #EF4444;                /* Red */
+  --error-light: #FEE2E2;
+  --info: #06B6D4;                 /* Cyan */
+  --info-light: #CFFAFE;
+  
+  /* Borders and inputs */
+  --border: #E2E8F0;
+  --input-border: #CBD5E1;
+  --input-bg: #FFFFFF;
+  --ring: #06B6D4;
+  
+  /* Cosmic gradients */
+  --gradient-cosmic: linear-gradient(135deg, #1E3A8A 0%, #3B82F6 50%, #06B6D4 100%);
+  --gradient-nebula: linear-gradient(135deg, #7C3AED 0%, #A855F7 50%, #EC4899 100%);
+  --gradient-stellar: linear-gradient(135deg, #06B6D4 0%, #3B82F6 50%, #7C3AED 100%);
+  
+  /* Radius */
+  --radius: 0.75rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1rem;
 }
 
-/* Dark Mode */
+/* ========== DARK MODE (True OLED Black) ========== */
 [data-theme="dark"] {
-  /* Core colors - Dark Mode */
-  --background: #0A0A0A;     /* True black background */
-  --foreground: #FFFFFF;     /* Pure white text */
-
-  /* Brand colors - Dark Mode */
-  --primary: #60A5FA;        /* Bright blue (Blue-400) */
-  --primary-hover: #93C5FD;  /* Lighter blue on hover (Blue-300) */
-  --accent: #3B82F6;         /* Accent blue */
-  --accent-light: #1E3A8A;   /* Dark blue accent */
-
-  /* Neutral colors - Dark Mode */
-  --gray-dark: #F3F4F6;      /* Light gray (reversed) */
-  --gray-medium: #D1D5DB;    /* Medium gray */
-  --gray-light: #1F2937;     /* Dark gray background */
-  --card-bg: #111827;        /* Dark card background */
-  --card-border: #60A5FA;    /* Bright blue border */
-
-  /* Semantic colors - Brighter for dark mode */
-  --success: #34D399;
-  --warning: #FBBF24;
-  --error: #F87171;
-  --info: #60A5FA;
+  /* Core backgrounds */
+  --background: #000000;           /* Pure OLED black */
+  --foreground: #F1F5F9;           /* Light text */
+  
+  /* Primary gradient - Electric Cyan */
+  --primary: #22D3EE;              /* Bright cyan */
+  --primary-hover: #67E8F9;        /* Lighter cyan glow */
+  --primary-foreground: #000000;
+  --primary-light: #083344;        /* Dark cyan tint */
+  
+  /* Accent gradient - Neon Blue */
+  --accent: #3B82F6;               /* Bright blue */
+  --accent-hover: #60A5FA;         /* Lighter blue */
+  --accent-foreground: #000000;
+  --accent-light: #172554;         /* Dark blue tint */
+  
+  /* Secondary gradient - Cosmic Purple */
+  --secondary: #A855F7;            /* Bright purple */
+  --secondary-hover: #C084FC;      /* Lighter purple */
+  --secondary-foreground: #000000;
+  --secondary-light: #2E1065;      /* Dark purple tint */
+  
+  /* Highlight - Hot Magenta */
+  --highlight: #E879F9;            /* Bright magenta */
+  --highlight-hover: #F0ABFC;      /* Lighter magenta */
+  --highlight-foreground: #000000;
+  --highlight-light: #4A044E;      /* Dark magenta tint */
+  
+  /* Surface colors - subtle elevation on black */
+  --card-bg: #0A0E1A;              /* Very dark blue-tinted black */
+  --card-border: #1E293B;          /* Subtle border */
+  --card-shadow: rgba(34, 211, 238, 0.15);
+  
+  /* Neutral grays - inverted and cool toned */
+  --gray-50: #1E293B;
+  --gray-100: #334155;
+  --gray-200: #475569;
+  --gray-300: #64748B;
+  --gray-400: #94A3B8;
+  --gray-500: #CBD5E1;
+  --gray-600: #E2E8F0;
+  --gray-700: #F1F5F9;
+  --gray-800: #F8FAFC;
+  --gray-900: #FFFFFF;
+  
+  /* Semantic colors - vibrant for dark mode */
+  --success: #34D399;              /* Bright emerald */
+  --success-light: #064E3B;
+  --warning: #FBBF24;              /* Bright amber */
+  --warning-light: #451A03;
+  --error: #F87171;                /* Bright red */
+  --error-light: #450A0A;
+  --info: #22D3EE;                 /* Bright cyan */
+  --info-light: #083344;
+  
+  /* Borders and inputs */
+  --border: #1E293B;
+  --input-border: #334155;
+  --input-bg: #0F172A;
+  --ring: #22D3EE;
+  
+  /* Cosmic gradients - enhanced for dark mode */
+  --gradient-cosmic: linear-gradient(135deg, #22D3EE 0%, #3B82F6 50%, #A855F7 100%);
+  --gradient-nebula: linear-gradient(135deg, #A855F7 0%, #E879F9 50%, #EC4899 100%);
+  --gradient-stellar: linear-gradient(135deg, #06B6D4 0%, #3B82F6 50%, #7C3AED 100%);
 }
 
+/* ========== TAILWIND THEME INTEGRATION ========== */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-
-  /* Custom theme colors */
   --color-primary: var(--primary);
   --color-accent: var(--accent);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
+  
+  /* Shadcn/ui compatibility */
+  --color-card: var(--card-bg);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card-bg);
+  --color-popover-foreground: var(--foreground);
   --color-primary-foreground: var(--primary-foreground);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--gray-100);
+  --color-muted-foreground: var(--gray-600);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--error);
+  --color-border: var(--border);
+  --color-input: var(--input-border);
+  --color-ring: var(--ring);
+  
+  /* Radius */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
 }
 
+/* ========== GLOBAL STYLES ========== */
 body {
-  font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* Custom scrollbar - blue theme */
+/* ========== CUSTOM SCROLLBAR ========== */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--gray-light);
+  background: var(--gray-100);
+  border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--primary);
-  border-radius: 5px;
+  border-radius: 6px;
+  border: 2px solid var(--gray-100);
+  transition: background 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--primary-hover);
 }
 
-/* Selection color */
-::selection {
-  background-color: var(--accent-light);
-  color: var(--primary);
-}
-
 /* Dark mode scrollbar */
 [data-theme="dark"] ::-webkit-scrollbar-track {
-  background: #1F2937;
+  background: var(--gray-100);
 }
 
 [data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: #60A5FA;
+  background: var(--primary);
+  border-color: var(--gray-100);
 }
 
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-  background: #93C5FD;
+  background: var(--primary-hover);
+}
+
+/* ========== TEXT SELECTION ========== */
+::selection {
+  background-color: var(--accent-light);
+  color: var(--foreground);
 }
 
 [data-theme="dark"] ::selection {
-  background-color: #1E3A8A;
-  color: #93C5FD;
+  background-color: var(--accent-light);
+  color: var(--accent);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+/* ========== UTILITY CLASSES ========== */
+.glow-effect {
+  box-shadow: 0 0 20px var(--accent), 0 0 40px var(--accent);
 }
 
+/* Glow text - only in dark mode */
+[data-theme="dark"] .glow-text {
+  text-shadow: 0 0 10px var(--accent), 0 0 20px var(--accent);
+}
+
+/* No glow in light mode */
+.glow-text {
+  text-shadow: none;
+}
+
+.nebula-gradient {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 50%, var(--highlight) 100%);
+}
+
+.cosmic-border {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--background), var(--background)) padding-box,
+              linear-gradient(135deg, var(--accent), var(--secondary), var(--highlight)) border-box;
+}
+
+/* ========== ANIMATIONS ========== */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 5px var(--accent), 0 0 10px var(--accent);
+  }
+  50% {
+    box-shadow: 0 0 20px var(--accent), 0 0 30px var(--accent);
+  }
+}
+
+.pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.shimmer {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 3s infinite;
+}
+
+/* ========== BASE LAYER ========== */
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    border-color: var(--border);
   }
+  
   body {
-    @apply bg-background text-foreground;
+    background: var(--background);
+    color: var(--foreground);
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    color: var(--foreground);
+  }
+  
+  a {
+    color: var(--accent);
+    transition: color 0.2s ease;
+  }
+  
+  a:hover {
+    color: var(--accent-hover);
+  }
+  
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--ring), 0 0 0 4px var(--background);
   }
 }

@@ -13,6 +13,7 @@ import { formatDate, getRelativeDateText, isOverdue } from '@/lib/utils/dates';
 import { getPriorityColor, getStatusColor } from '@/lib/utils/colors';
 import { updateTodo, deleteTodo } from '@/lib/api/client';
 import EditTaskModal from '@/components/todo/EditTaskModal';
+import AddTaskModal from '@/components/todo/AddTaskModal';
 
 /**
  * Props for DayView component
@@ -30,6 +31,7 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
   // ========== STATE ==========
   const [updatingTasks, setUpdatingTasks] = useState<Set<string>>(new Set());
   const [editingTask, setEditingTask] = useState<Todo | null>(null);
+  const [showAddTask, setShowAddTask] = useState(false);
 
   // ========== HANDLERS ==========
 
@@ -37,21 +39,41 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
    * Toggle task completion
    */
   const handleToggleComplete = async (task: Todo) => {
+    // Get task ID, handling both id and _id fields
+    const taskId = task.id || (task as any)._id;
+    
+    if (!taskId) {
+      console.error('Task missing ID:', task);
+      alert('Failed to update task: Invalid task ID');
+      return;
+    }
+    
     try {
-      setUpdatingTasks(prev => new Set(prev).add(task.id));
+      setUpdatingTasks(prev => new Set(prev).add(taskId));
       
-      await updateTodo(task.id, {
-        completed: !task.completed
+      const newCompleted = !task.completed;
+      const newStatus = newCompleted ? 'completed' : 'pending';
+      
+      await updateTodo(taskId, {
+        completed: newCompleted,
+        status: newStatus
       });
       
       // Refresh the calendar
       onTaskUpdate();
-    } catch (error) {
-      console.error('Failed to toggle task:', error);
+    } catch (error: any) {
+      console.error('Failed to toggle task:', {
+        taskId,
+        error: error,
+        message: error?.message,
+        response: error?.response?.data,
+        status: error?.response?.status
+      });
+      alert(`Failed to toggle task status: ${error?.message || 'Please try again.'}`);
     } finally {
       setUpdatingTasks(prev => {
         const newSet = new Set(prev);
-        newSet.delete(task.id);
+        newSet.delete(taskId);
         return newSet;
       });
     }
@@ -111,14 +133,27 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
               </p>
             </div>
             
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowAddTask(true)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 shadow-md"
+                title="Add task for this day"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add Task
+              </button>
+              
+              <button
+                onClick={onClose}
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
           </div>
 
           {/* Progress Bar */}
@@ -275,6 +310,19 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
           </button>
         </div>
       </div>
+
+      {/* Add Task Modal */}
+      {showAddTask && (
+        <AddTaskModal
+          isOpen={true}
+          onClose={() => setShowAddTask(false)}
+          onTaskCreated={() => {
+            onTaskUpdate();
+            setShowAddTask(false);
+          }}
+          defaultDueDate={day.date}
+        />
+      )}
 
       {/* Edit Task Modal */}
       {editingTask && (

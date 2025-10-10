@@ -339,7 +339,7 @@ async def register_user(user_data: UserCreate):
         result = users_collection.insert_one(user_doc)
         
         # Return user response (excluding password)
-        user_doc["_id"] = str(result.inserted_id)
+        user_doc["id"] = str(result.inserted_id)
         
         return UserResponse(**user_doc)
         
@@ -419,7 +419,7 @@ async def get_current_user_info(current_user = Depends(get_current_active_user))
     NIST CSF: PR.AC-4 - Access permissions managed
     """
     return UserResponse(
-        _id=str(current_user.id),
+        id=str(current_user.id),
         username=current_user.username,
         email=current_user.email,
         full_name=current_user.full_name,
@@ -495,7 +495,7 @@ async def create_todo(
         result = todos_collection.insert_one(todo_dict)
         
         # Prepare response
-        todo_dict["_id"] = str(result.inserted_id)
+        todo_dict["id"] = str(result.inserted_id)
         
         # Convert datetime back to date for response
         if todo_dict.get("due_date"):
@@ -559,7 +559,8 @@ async def get_todos(
         # Format response
         formatted_todos = []
         for todo in todos:
-            todo["_id"] = str(todo["_id"])
+            todo["id"] = str(todo["_id"])
+            del todo["_id"]
             
             # Convert datetime to date for due_date
             if todo.get("due_date"):
@@ -618,7 +619,8 @@ async def get_todo(
         require_resource_ownership(todo["user_id"], current_user)
         
         # Format response
-        todo["_id"] = str(todo["_id"])
+        todo["id"] = str(todo["_id"])
+        del todo["_id"]
         if todo.get("due_date"):
             todo["due_date"] = todo["due_date"].date()
         
@@ -710,7 +712,8 @@ async def update_todo(
         
         # Fetch and return updated todo
         updated_todo = todos_collection.find_one({"_id": object_id})
-        updated_todo["_id"] = str(updated_todo["_id"])
+        updated_todo["id"] = str(updated_todo["_id"])
+        del updated_todo["_id"]
         
         if updated_todo.get("due_date"):
             updated_todo["due_date"] = updated_todo["due_date"].date()
@@ -865,7 +868,8 @@ async def get_14_day_calendar(
             for todo in day_todos:
                 # Create a copy to avoid modifying the original
                 todo_copy = todo.copy()
-                todo_copy["_id"] = str(todo_copy["_id"])
+                todo_copy["id"] = str(todo_copy["_id"])
+                del todo_copy["_id"]
                 if todo_copy.get("due_date"):
                     todo_copy["due_date"] = todo_copy["due_date"].date()
                 
@@ -944,7 +948,8 @@ async def get_day_tasks(
         for todo in todos:
             # Create a copy to avoid side effects
             todo_copy = todo.copy()
-            todo_copy["_id"] = str(todo_copy["_id"])
+            todo_copy["id"] = str(todo_copy["_id"])
+            del todo_copy["_id"]
             if todo_copy.get("due_date"):
                 todo_copy["due_date"] = todo_copy["due_date"].date()
             

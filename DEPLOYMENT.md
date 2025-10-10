@@ -88,7 +88,7 @@ The To-Do List application includes comprehensive testing at multiple levels:
 
 5. **Authorize Swagger:**
    - Click "Authorize" button (top right)
-   - Enter: `Bearer YOUR_ACCESS_TOKEN`
+   - Enter: `Bearer <YOUR_ACCESS_TOKEN>`
    - Click "Authorize"
    - Click "Close"
 
@@ -557,7 +557,7 @@ npm run export
 **Backend (.env):**
 ```bash
 MONGODB_URL=mongodb+srv://user:pass@production-cluster.mongodb.net/todo_app?retryWrites=true&w=majority
-SECRET_KEY=<64-char-production-secret>
+SECRET_KEY=<GENERATE-SECURE-64-CHAR-SECRET-KEY>
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 DEBUG=False

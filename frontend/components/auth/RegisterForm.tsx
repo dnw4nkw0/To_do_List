@@ -10,6 +10,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatErrorMessage } from '@/lib/api/client';
+import RippleButton from '@/components/magicui/ripple-button';
+import TextHighlighter from '@/components/magicui/text-highlighter';
+import ShineBorder from '@/components/magicui/shine-border';
+import ThemeToggle from '@/components/layout/ThemeToggle';
 
 /**
  * Register Form Component
@@ -139,169 +143,230 @@ export default function RegisterForm() {
   // ========== RENDER ==========
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white px-4 py-12">
-      <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-2xl shadow-2xl border-2 border-blue-800">
-        {/* Header */}
-        <div className="text-center">
-          <div className="w-16 h-16 bg-blue-800 rounded-full mx-auto mb-4 flex items-center justify-center">
-            <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-            </svg>
-          </div>
-          <h2 className="text-4xl font-bold text-black mb-2">
-            Create Account
-          </h2>
-          <p className="text-gray-700">
-            Sign up to start organizing your tasks
-          </p>
-        </div>
+    <div className="min-h-screen transition-colors duration-300 relative"
+         style={{ 
+           background: 'var(--background)',
+           color: 'var(--foreground)'
+         }}>
+      {/* Theme Toggle - Top Center */}
+      <div className="flex justify-center pt-8 pb-4">
+        <ThemeToggle />
+      </div>
+      
+      <div className="flex items-center justify-center px-4 pb-8">
+        <ShineBorder
+          className="max-w-md w-full rounded-2xl shadow-2xl relative z-10"
+          color="var(--gradient-cosmic)"
+          borderWidth={2}
+          duration={14}
+        >
+          <div className="space-y-6 p-10" style={{ background: 'var(--card-bg)' }}>
+            {/* Header */}
+            <div className="text-center">
+              <div className="w-20 h-20 rounded-full mx-auto mb-4 flex items-center justify-center shadow-xl"
+                   style={{ 
+                     background: 'var(--gradient-cosmic)',
+                   }}>
+                <svg className="w-12 h-12" fill="none" stroke="white" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                </svg>
+              </div>
+              <h2 className="text-4xl font-bold mb-2" style={{ color: 'var(--foreground)' }}>
+                <TextHighlighter 
+                  text="Create Account" 
+                  words={['Create', 'Account']} 
+                  duration={1500}
+                  highlightClassName="glow-text"
+                />
+              </h2>
+              <p className="text-sm font-medium" style={{ color: 'var(--gray-600)' }}>
+                Sign up to start organizing your tasks ✨
+              </p>
+            </div>
 
-        {/* Error Message */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-            <p className="text-sm">{error}</p>
-          </div>
-        )}
-
-        {/* Registration Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Username Field */}
-          <div>
-            <label htmlFor="username" className="block text-sm font-medium text-gray-700 mb-2">
-              Username *
-            </label>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              required
-              value={formData.username}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
-              placeholder="Choose a username"
-              disabled={isLoading}
-            />
-          </div>
-
-          {/* Email Field */}
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-              Email *
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              value={formData.email}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
-              placeholder="Enter your email"
-              disabled={isLoading}
-            />
-          </div>
-
-          {/* Full Name Field (Optional) */}
-          <div>
-            <label htmlFor="full_name" className="block text-sm font-medium text-gray-700 mb-2">
-              Full Name
-            </label>
-            <input
-              id="full_name"
-              name="full_name"
-              type="text"
-              value={formData.full_name}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
-              placeholder="Enter your full name (optional)"
-              disabled={isLoading}
-            />
-          </div>
-
-          {/* Password Field */}
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-              Password *
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              required
-              value={formData.password}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
-              placeholder="Create a strong password"
-              disabled={isLoading}
-            />
-            
-            {/* Password Strength Indicator */}
-            {passwordStrength && (
-              <div className="mt-2">
-                <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
-                  <span>Password Strength:</span>
-                  <span className="font-medium">{passwordStrength.strength}</span>
-                </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div 
-                    className={`${passwordStrength.color} ${passwordStrength.width} h-2 rounded-full transition-all duration-300`}
-                  ></div>
-                </div>
+            {/* Error Message */}
+            {error && (
+              <div className="px-4 py-3 rounded-lg" style={{ 
+                background: 'var(--error-light)', 
+                border: `1px solid var(--error)`,
+                color: 'var(--error)'
+              }}>
+                <p className="text-sm font-medium">{error}</p>
               </div>
             )}
-            
-            <p className="mt-2 text-xs text-gray-500">
-              Must be at least 8 characters with uppercase, lowercase, and numbers
-            </p>
+
+            {/* Registration Form */}
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Username Field */}
+              <div>
+                <label htmlFor="username" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
+                  Username *
+                </label>
+                <input
+                  id="username"
+                  name="username"
+                  type="text"
+                  required
+                  value={formData.username}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+                  style={{
+                    border: `2px solid var(--input-border)`,
+                    background: 'var(--input-bg)',
+                    color: 'var(--foreground)'
+                  }}
+                  placeholder="Choose a username"
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Email Field */}
+              <div>
+                <label htmlFor="email" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
+                  Email *
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  value={formData.email}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+                  style={{
+                    border: `2px solid var(--input-border)`,
+                    background: 'var(--input-bg)',
+                    color: 'var(--foreground)'
+                  }}
+                  placeholder="Enter your email"
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Full Name Field (Optional) */}
+              <div>
+                <label htmlFor="full_name" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
+                  Full Name
+                </label>
+                <input
+                  id="full_name"
+                  name="full_name"
+                  type="text"
+                  value={formData.full_name}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+                  style={{
+                    border: `2px solid var(--input-border)`,
+                    background: 'var(--input-bg)',
+                    color: 'var(--foreground)'
+                  }}
+                  placeholder="Enter your full name (optional)"
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Password Field */}
+              <div>
+                <label htmlFor="password" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
+                  Password *
+                </label>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  value={formData.password}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+                  style={{
+                    border: `2px solid var(--input-border)`,
+                    background: 'var(--input-bg)',
+                    color: 'var(--foreground)'
+                  }}
+                  placeholder="Create a strong password"
+                  disabled={isLoading}
+                />
+                
+                {/* Password Strength Indicator */}
+                {passwordStrength && (
+                  <div className="mt-2">
+                    <div className="flex items-center justify-between text-xs mb-1" style={{ color: 'var(--gray-600)' }}>
+                      <span>Password Strength:</span>
+                      <span className="font-medium">{passwordStrength.strength}</span>
+                    </div>
+                    <div className="w-full rounded-full h-2" style={{ background: 'var(--gray-200)' }}>
+                      <div 
+                        className={`${passwordStrength.color} ${passwordStrength.width} h-2 rounded-full transition-all duration-300`}
+                      ></div>
+                    </div>
+                  </div>
+                )}
+                
+                <p className="mt-2 text-xs" style={{ color: 'var(--gray-500)' }}>
+                  Must be at least 8 characters with uppercase, lowercase, and numbers
+                </p>
+              </div>
+
+              {/* Confirm Password Field */}
+              <div>
+                <label htmlFor="confirmPassword" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
+                  Confirm Password *
+                </label>
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  required
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+                  style={{
+                    border: `2px solid var(--input-border)`,
+                    background: 'var(--input-bg)',
+                    color: 'var(--foreground)'
+                  }}
+                  placeholder="Confirm your password"
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Submit Button */}
+              <RippleButton
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 px-4 rounded-lg font-semibold focus:outline-none focus:ring-2 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
+                style={{
+                  background: 'var(--gradient-cosmic)',
+                  color: '#FFFFFF',
+                  boxShadow: '0 4px 14px rgba(59, 130, 246, 0.5)'
+                }}
+                rippleColor="rgba(255, 255, 255, 0.6)"
+              >
+                {isLoading ? (
+                  <span className="flex items-center justify-center">
+                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Creating account...
+                  </span>
+                ) : (
+                  'Create Account'
+                )}
+              </RippleButton>
+            </form>
+
+            {/* Login Link */}
+            <div className="text-center pt-4" style={{ borderTop: `2px solid var(--border)` }}>
+              <p style={{ color: 'var(--gray-600)' }}>
+                Already have an account?{' '}
+                <Link href="/login" className="font-semibold transition-colors" style={{ color: 'var(--accent)' }}>
+                  Sign in
+                </Link>
+              </p>
+            </div>
           </div>
-
-          {/* Confirm Password Field */}
-          <div>
-            <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
-              Confirm Password *
-            </label>
-            <input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              required
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
-              placeholder="Confirm your password"
-              disabled={isLoading}
-            />
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isLoading ? (
-              <span className="flex items-center justify-center">
-                <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                Creating account...
-              </span>
-            ) : (
-              'Create Account'
-            )}
-          </button>
-        </form>
-
-        {/* Login Link */}
-        <div className="text-center pt-4 border-t border-gray-200">
-          <p className="text-gray-600">
-            Already have an account?{' '}
-            <Link href="/login" className="text-blue-600 hover:text-blue-700 font-medium">
-              Sign in
-            </Link>
-          </p>
-        </div>
+        </ShineBorder>
       </div>
     </div>
   );

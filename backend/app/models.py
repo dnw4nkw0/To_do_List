@@ -47,6 +47,85 @@ class TaskStatus(str, Enum):
 
 
 # ============================================================================
+# LABEL MODELS (Custom Priority Labels)
+# ============================================================================
+
+class LabelBase(BaseModel):
+    """
+    Base model for custom labels (replaces fixed priority levels)
+    Users can create custom labels like "work", "personal", "gym", etc.
+    
+    NIST CSF: Implements data categorization (ID.AM-5)
+    """
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="Label name (e.g., 'work', 'personal', 'gym')",
+        pattern="^[a-zA-Z0-9_\\s-]+$"  # Alphanumeric, spaces, hyphens, underscores only
+    )
+    color: str = Field(
+        default="#3B82F6",
+        description="Hex color code for the label",
+        pattern="^#[0-9A-Fa-f]{6}$"  # Valid hex color
+    )
+    description: Optional[str] = Field(
+        None,
+        max_length=200,
+        description="Optional description for the label"
+    )
+
+
+class LabelCreate(LabelBase):
+    """Model for creating a new label"""
+    pass
+
+
+class LabelUpdate(BaseModel):
+    """
+    Model for updating a label
+    All fields are optional for partial updates
+    """
+    name: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=50,
+        pattern="^[a-zA-Z0-9_\\s-]+$"
+    )
+    color: Optional[str] = Field(
+        None,
+        pattern="^#[0-9A-Fa-f]{6}$"
+    )
+    description: Optional[str] = Field(
+        None,
+        max_length=200
+    )
+
+
+class LabelResponse(LabelBase):
+    """Model for label API responses"""
+    id: str = Field(..., description="Unique label identifier")
+    user_id: str = Field(..., description="ID of the user who owns this label")
+    created_at: datetime = Field(..., description="Creation timestamp")
+    updated_at: Optional[datetime] = Field(None, description="Last update timestamp")
+    task_count: int = Field(default=0, description="Number of tasks using this label")
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "id": "507f1f77bcf86cd799439011",
+                "name": "work",
+                "color": "#3B82F6",
+                "description": "Work-related tasks",
+                "user_id": "507f1f77bcf86cd799439012",
+                "created_at": "2025-10-10T12:00:00Z",
+                "updated_at": "2025-10-10T12:00:00Z",
+                "task_count": 5
+            }
+        }
+
+
+# ============================================================================
 # TODO/TASK MODELS
 # ============================================================================
 
@@ -58,10 +137,13 @@ class TodoBase(BaseModel):
         title: Brief description of the task (1-200 characters)
         description: Detailed description of the task (optional, max 1000 chars)
         completed: Boolean flag indicating if task is done
-        priority: Task priority level (low, medium, high, urgent)
+        label_ids: List of custom label IDs (replaces fixed priority)
+        priority: Legacy priority field (kept for backward compatibility)
         status: Current task status
         due_date: Optional due date for calendar functionality
         tags: Optional list of tags for categorization
+    
+    NIST CSF: Implements data integrity (PR.DS-1)
     """
     title: str = Field(
         ..., 
@@ -78,9 +160,13 @@ class TodoBase(BaseModel):
         default=False, 
         description="Completion status of the task"
     )
+    label_ids: List[str] = Field(
+        default=[],
+        description="List of custom label IDs for categorization"
+    )
     priority: TaskPriority = Field(
         default=TaskPriority.MEDIUM,
-        description="Priority level of the task"
+        description="Legacy priority level (for backward compatibility)"
     )
     status: TaskStatus = Field(
         default=TaskStatus.PENDING,
@@ -130,7 +216,7 @@ class TodoResponse(TodoBase):
         created_at: Timestamp when task was created
         updated_at: Timestamp when task was last modified
     """
-    id: str = Field(alias="_id", description="MongoDB ObjectId as string")
+    id: str = Field(..., description="MongoDB ObjectId as string")
     user_id: str = Field(..., description="ID of the user who owns this task")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
@@ -140,7 +226,7 @@ class TodoResponse(TodoBase):
         populate_by_name = True
         json_schema_extra = {
             "example": {
-                "_id": "507f1f77bcf86cd799439011",
+                "id": "507f1f77bcf86cd799439011",
                 "title": "Complete project documentation",
                 "description": "Write comprehensive API documentation",
                 "completed": False,
@@ -255,7 +341,7 @@ class UserResponse(UserBase):
         created_at: Account creation timestamp
         is_active: Account active status
     """
-    id: str = Field(alias="_id", description="User ID")
+    id: str = Field(..., description="User ID")
     created_at: datetime = Field(..., description="Account creation date")
     is_active: bool = Field(default=True, description="Account active status")
     

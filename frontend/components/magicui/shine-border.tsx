@@ -46,7 +46,7 @@ export default function ShineBorder({
       
       {/* Content */}
       <div
-        className="relative z-10 h-full w-full bg-white dark:bg-black"
+        className="relative z-10 h-full w-full"
         style={{
           borderRadius: `${borderRadius - borderWidth}px`,
         }}

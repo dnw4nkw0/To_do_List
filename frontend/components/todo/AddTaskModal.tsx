@@ -6,13 +6,14 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import apiClient from '@/lib/api/client';
 
 interface AddTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onTaskCreated: () => void;
+  defaultDueDate?: string;
 }
 
 const PRIORITY_OPTIONS = [
@@ -33,16 +34,23 @@ const COLOR_OPTIONS = [
   { name: 'Gray', value: '#9CA3AF' },
 ];
 
-export default function AddTaskModal({ isOpen, onClose, onTaskCreated }: AddTaskModalProps) {
+export default function AddTaskModal({ isOpen, onClose, onTaskCreated, defaultDueDate }: AddTaskModalProps) {
   const [formData, setFormData] = useState({
     title: '',
     description: '',
     priority: 'medium',
-    due_date: '',
+    due_date: defaultDueDate || '',
     color: '#3B82F6'
   });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Update due_date when defaultDueDate prop changes
+  useEffect(() => {
+    if (defaultDueDate) {
+      setFormData(prev => ({ ...prev, due_date: defaultDueDate }));
+    }
+  }, [defaultDueDate]);
 
   if (!isOpen) return null;
 

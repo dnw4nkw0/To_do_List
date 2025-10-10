@@ -107,13 +107,34 @@ export default function ListView() {
 
   const handleToggleComplete = async (task: Todo) => {
     try {
+      // Check if task has a valid ID
+      const taskId = task.id || (task as any)._id;
+      
+      if (!taskId) {
+        console.error('Task missing ID:', task);
+        alert('Failed to update task: Invalid task ID');
+        return;
+      }
+      
       const newStatus = task.status === 'completed' ? 'pending' : 'completed';
-      await apiClient.put(`/api/todos/${task.id}`, {
-        status: newStatus
+      
+      // Update the task
+      await apiClient.put(`/api/todos/${taskId}`, {
+        status: newStatus,
+        completed: newStatus === 'completed'
       });
-      fetchAllTasks(); // Refresh
-    } catch (err) {
-      console.error('Failed to update task:', err);
+      
+      // Refresh the task list
+      await fetchAllTasks();
+    } catch (err: any) {
+      console.error('Failed to update task:', {
+        taskId: task.id || (task as any)._id,
+        error: err,
+        message: err?.message,
+        response: err?.response?.data,
+        status: err?.response?.status
+      });
+      alert(`Failed to toggle task status: ${err?.message || 'Please try again.'}`);
     }
   };
 
@@ -122,8 +143,8 @@ export default function ListView() {
       case 'urgent': return 'bg-red-500';
       case 'high': return 'bg-orange-500';
       case 'medium': return 'bg-blue-500';
-      case 'low': return 'bg-gray-400';
-      default: return 'bg-gray-400';
+      case 'low': return 'bg-purple-500';
+      default: return 'bg-purple-500';
     }
   };
 
@@ -132,17 +153,17 @@ export default function ListView() {
       case 'urgent': return 'text-red-600 dark:text-red-400';
       case 'high': return 'text-orange-600 dark:text-orange-400';
       case 'medium': return 'text-blue-600 dark:text-blue-400';
-      case 'low': return 'text-gray-600 dark:text-gray-400';
-      default: return 'text-gray-600 dark:text-gray-400';
+      case 'low': return 'text-purple-600 dark:text-purple-400';
+      default: return 'text-purple-600 dark:text-purple-400';
     }
   };
 
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg p-6 border border-gray-200 dark:border-gray-800">
+      <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)', border: `1px solid var(--border)` }}>
         <div className="animate-pulse space-y-4">
           {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-20 bg-gray-200 dark:bg-gray-800 rounded"></div>
+            <div key={i} className="h-20 rounded" style={{ background: 'var(--gray-200)' }}></div>
           ))}
         </div>
       </div>
@@ -151,8 +172,8 @@ export default function ListView() {
 
   if (error) {
     return (
-      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg p-6 border border-gray-200 dark:border-gray-800">
-        <div className="text-center text-red-600 dark:text-red-400">
+      <div className="rounded-xl shadow-lg p-6" style={{ background: 'var(--card-bg)', border: `1px solid var(--border)` }}>
+        <div className="text-center" style={{ color: 'var(--error)' }}>
           <p>Error: {error}</p>
         </div>
       </div>
@@ -161,12 +182,12 @@ export default function ListView() {
 
   if (groupedTasks.length === 0) {
     return (
-      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg p-12 text-center border border-gray-200 dark:border-gray-800">
-        <svg className="w-16 h-16 mx-auto text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <div className="rounded-xl shadow-lg p-12 text-center" style={{ background: 'var(--card-bg)', border: `1px solid var(--border)` }}>
+        <svg className="w-16 h-16 mx-auto mb-4" fill="none" stroke="var(--gray-400)" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
         </svg>
-        <h3 className="text-xl font-semibold text-gray-700 dark:text-gray-300 mb-2">No Tasks Yet</h3>
-        <p className="text-gray-500 dark:text-gray-400">Click "Add Task" to create your first task</p>
+        <h3 className="text-xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>No Tasks Yet</h3>
+        <p style={{ color: 'var(--gray-600)' }}>Click "Add Task" to create your first task</p>
       </div>
     );
   }
@@ -176,44 +197,61 @@ export default function ListView() {
       {groupedTasks.map((group) => (
         <div 
           key={group.date} 
-          className="bg-white dark:bg-gray-900 rounded-xl shadow-lg overflow-hidden border border-gray-200 dark:border-gray-800"
+          className="rounded-xl shadow-lg overflow-hidden"
+          style={{ 
+            background: 'var(--card-bg)',
+            border: `1px solid var(--border)`
+          }}
         >
           {/* Date Header */}
-          <div className={`px-6 py-4 border-b border-gray-200 dark:border-gray-800 ${
-            group.isToday 
-              ? 'bg-blue-50 dark:bg-blue-950' 
-              : group.isPast 
-              ? 'bg-gray-50 dark:bg-gray-800' 
-              : 'bg-white dark:bg-gray-900'
-          }`}>
+          <div 
+            className="px-6 py-4"
+            style={{ 
+              borderBottom: `1px solid var(--border)`,
+              background: group.isToday ? 'var(--accent-light)' : group.isPast ? 'var(--gray-100)' : 'var(--card-bg)'
+            }}
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <h3 className="text-lg font-bold text-black dark:text-white">
+                <h3 className="text-lg font-bold" style={{ color: 'var(--foreground)' }}>
                   {group.displayDate}
                 </h3>
                 {group.isToday && (
-                  <span className="px-3 py-1 bg-blue-600 dark:bg-blue-500 text-white text-sm font-semibold rounded-full">
+                  <span className="px-3 py-1 text-sm font-semibold rounded-full" 
+                        style={{ 
+                          background: 'var(--accent)',
+                          color: 'var(--accent-foreground)'
+                        }}>
                     Today
                   </span>
                 )}
                 {group.isPast && (
-                  <span className="px-3 py-1 bg-gray-400 dark:bg-gray-600 text-white text-sm font-semibold rounded-full">
+                  <span className="px-3 py-1 text-sm font-semibold rounded-full"
+                        style={{
+                          background: 'var(--gray-400)',
+                          color: 'white'
+                        }}>
                     Past
                   </span>
                 )}
               </div>
-              <span className="text-sm text-gray-600 dark:text-gray-400 font-medium">
+              <span className="text-sm font-medium" style={{ color: 'var(--gray-600)' }}>
                 {group.tasks.length} task{group.tasks.length !== 1 ? 's' : ''}
               </span>
             </div>
           </div>
 
           {/* Tasks List */}
-          <div className="divide-y divide-gray-200 dark:divide-gray-800">
-            {group.tasks.map((task) => (
+          <div style={{ borderTop: `1px solid var(--border)` }}>
+            {group.tasks.map((task, index) => (
               <div
                 key={task.id}
-                className="px-6 py-4 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                className="px-6 py-4 transition-colors"
+                style={{ 
+                  borderTop: index > 0 ? `1px solid var(--border)` : 'none'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--gray-100)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
               >
                 <div className="flex items-start gap-4">
                   {/* Checkbox */}
@@ -221,11 +259,15 @@ export default function ListView() {
                     onClick={() => handleToggleComplete(task)}
                     className="flex-shrink-0 mt-1"
                   >
-                    <div className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-all ${
-                      task.status === 'completed'
-                        ? 'bg-green-500 border-green-500'
-                        : 'border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400'
-                    }`}>
+                    <div 
+                      className="w-6 h-6 rounded border-2 flex items-center justify-center transition-all"
+                      style={{
+                        background: task.status === 'completed' ? 'var(--success)' : 'transparent',
+                        borderColor: task.status === 'completed' ? 'var(--success)' : 'var(--border)'
+                      }}
+                      onMouseEnter={(e) => !task.completed && (e.currentTarget.style.borderColor = 'var(--accent)')}
+                      onMouseLeave={(e) => !task.completed && (e.currentTarget.style.borderColor = 'var(--border)')}
+                    >
                       {task.status === 'completed' && (
                         <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
@@ -244,9 +286,10 @@ export default function ListView() {
                       />
                       
                       {/* Title */}
-                      <h4 className={`font-semibold text-black dark:text-white ${
-                        task.status === 'completed' ? 'line-through opacity-60' : ''
-                      }`}>
+                      <h4 
+                        className={`font-semibold ${task.status === 'completed' ? 'line-through opacity-60' : ''}`}
+                        style={{ color: 'var(--foreground)' }}
+                      >
                         {task.title}
                       </h4>
 
@@ -258,7 +301,7 @@ export default function ListView() {
 
                     {/* Description */}
                     {task.description && (
-                      <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                      <p className="text-sm mt-1" style={{ color: 'var(--gray-600)' }}>
                         {task.description}
                       </p>
                     )}
@@ -269,7 +312,11 @@ export default function ListView() {
                         {task.tags.map((tag, index) => (
                           <span
                             key={index}
-                            className="px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs rounded"
+                            className="px-2 py-1 text-xs rounded"
+                            style={{ 
+                              background: 'var(--gray-200)',
+                              color: 'var(--foreground)'
+                            }}
                           >
                             {tag}
                           </span>
@@ -280,20 +327,37 @@ export default function ListView() {
 
                   {/* Status Badge & Edit Button */}
                   <div className="flex-shrink-0 flex items-center gap-2">
-                    <span className={`inline-block px-3 py-1 text-xs font-semibold rounded-full ${
-                      task.status === 'completed'
-                        ? 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200'
-                        : task.status === 'in_progress'
-                        ? 'bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
-                    }`}>
+                    <span 
+                      className="inline-block px-3 py-1 text-xs font-semibold rounded-full"
+                      style={{
+                        background: task.status === 'completed' 
+                          ? 'var(--success-light)' 
+                          : task.status === 'in_progress' 
+                          ? 'var(--accent-light)' 
+                          : 'var(--gray-200)',
+                        color: task.status === 'completed' 
+                          ? 'var(--success)' 
+                          : task.status === 'in_progress' 
+                          ? 'var(--accent)' 
+                          : 'var(--foreground)'
+                      }}
+                    >
                       {task.status}
                     </span>
                     
                     {/* Edit Button */}
                     <button
                       onClick={() => setEditingTask(task)}
-                      className="p-2 text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 rounded-lg transition-all"
+                      className="p-2 rounded-lg transition-all"
+                      style={{ color: 'var(--gray-600)' }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = 'var(--accent)';
+                        e.currentTarget.style.background = 'var(--accent-light)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.color = 'var(--gray-600)';
+                        e.currentTarget.style.background = 'transparent';
+                      }}
                       title="Edit task"
                     >
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

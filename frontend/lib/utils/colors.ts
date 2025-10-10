@@ -12,10 +12,10 @@ import { TaskPriority, TaskStatus, PriorityColorScheme, StatusColorScheme } from
  */
 export const priorityColors: PriorityColorScheme = {
   [TaskPriority.LOW]: {
-    bg: 'bg-gray-100',
-    text: 'text-gray-700',
-    border: 'border-gray-300',
-    dot: 'bg-gray-400'
+    bg: 'bg-purple-100',
+    text: 'text-purple-700',
+    border: 'border-purple-300',
+    dot: 'bg-purple-500'
   },
   [TaskPriority.MEDIUM]: {
     bg: 'bg-blue-100',

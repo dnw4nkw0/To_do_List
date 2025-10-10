@@ -13,6 +13,7 @@ import { formatErrorMessage } from '@/lib/api/client';
 import RippleButton from '@/components/magicui/ripple-button';
 import TextHighlighter from '@/components/magicui/text-highlighter';
 import ShineBorder from '@/components/magicui/shine-border';
+import ThemeToggle from '@/components/layout/ThemeToggle';
 
 /**
  * Login Form Component
@@ -49,33 +50,55 @@ export default function LoginForm() {
   // ========== RENDER ==========
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white dark:bg-black px-4 transition-colors duration-200">
-      <ShineBorder
-        className="max-w-md w-full rounded-2xl shadow-2xl"
-        color="rgba(59, 130, 246, 0.7)"
-        borderWidth={3}
-        duration={12}
+    <div className="min-h-screen transition-colors duration-300 relative"
+         style={{ 
+           background: 'var(--background)',
+           color: 'var(--foreground)'
+         }}>
+      {/* Theme Toggle - Top Center */}
+      <div className="flex justify-center pt-8 pb-4">
+        <ThemeToggle />
+      </div>
+      
+      <div className="flex items-center justify-center px-4 pb-8">
+        <ShineBorder
+        className="max-w-md w-full rounded-2xl shadow-2xl relative z-10"
+        color="var(--accent)"
+        borderWidth={2}
+        duration={14}
       >
-        <div className="space-y-8 p-10">
+        <div className="space-y-8 p-10" style={{ background: 'var(--card-bg)' }}>
           {/* Header */}
           <div className="text-center">
-            <div className="w-16 h-16 bg-blue-800 dark:bg-blue-600 rounded-full mx-auto mb-4 flex items-center justify-center">
-              <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center glow-effect"
+                 style={{ 
+                   background: 'linear-gradient(135deg, var(--primary), var(--accent))',
+                 }}>
+              <svg className="w-10 h-10" fill="none" stroke="white" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
               </svg>
             </div>
-            <h2 className="text-4xl font-bold text-black dark:text-white mb-2">
-              <TextHighlighter text="Welcome Back" words={['Welcome', 'Back']} duration={1500} />
+            <h2 className="text-4xl font-bold mb-2" style={{ color: 'var(--foreground)' }}>
+              <TextHighlighter 
+                text="Welcome Back" 
+                words={['Welcome', 'Back']} 
+                duration={1500}
+                highlightClassName="glow-text"
+              />
             </h2>
-            <p className="text-gray-700 dark:text-gray-300">
+            <p style={{ color: 'var(--gray-600)' }}>
               Sign in to manage your tasks
             </p>
           </div>
 
         {/* Error Message */}
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-            <p className="text-sm">{error}</p>
+          <div className="px-4 py-3 rounded-lg" style={{ 
+            background: 'var(--error-light)', 
+            border: `1px solid var(--error)`,
+            color: 'var(--error)'
+          }}>
+            <p className="text-sm font-medium">{error}</p>
           </div>
         )}
 
@@ -83,7 +106,7 @@ export default function LoginForm() {
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Username Field */}
           <div>
-            <label htmlFor="username" className="block text-sm font-semibold text-black dark:text-white mb-2">
+            <label htmlFor="username" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
               Username or Email
             </label>
             <input
@@ -92,7 +115,12 @@ export default function LoginForm() {
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-800 dark:focus:ring-blue-600 focus:border-blue-800 dark:focus:border-blue-600 text-black dark:text-white bg-white dark:bg-gray-800 transition duration-200"
+              className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+              style={{
+                border: `2px solid var(--input-border)`,
+                background: 'var(--input-bg)',
+                color: 'var(--foreground)'
+              }}
               placeholder="Enter your username or email"
               disabled={isLoading}
             />
@@ -100,7 +128,7 @@ export default function LoginForm() {
 
           {/* Password Field */}
           <div>
-            <label htmlFor="password" className="block text-sm font-semibold text-black dark:text-white mb-2">
+            <label htmlFor="password" className="block text-sm font-semibold mb-2" style={{ color: 'var(--foreground)' }}>
               Password
             </label>
             <input
@@ -109,7 +137,12 @@ export default function LoginForm() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-800 dark:focus:ring-blue-600 focus:border-blue-800 dark:focus:border-blue-600 text-black dark:text-white bg-white dark:bg-gray-800 transition duration-200"
+              className="w-full px-4 py-3 rounded-lg transition duration-200 focus:outline-none focus:ring-2"
+              style={{
+                border: `2px solid var(--input-border)`,
+                background: 'var(--input-bg)',
+                color: 'var(--foreground)'
+              }}
               placeholder="Enter your password"
               disabled={isLoading}
             />
@@ -119,8 +152,12 @@ export default function LoginForm() {
           <RippleButton
             type="submit"
             disabled={isLoading}
-            className="w-full bg-blue-800 dark:bg-blue-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-blue-900 dark:hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-800 dark:focus:ring-blue-600 focus:ring-offset-2 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
-            rippleColor="rgba(255, 255, 255, 0.5)"
+            className="w-full py-3 px-4 rounded-lg font-semibold focus:outline-none focus:ring-2 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg glow-effect"
+            style={{
+              background: 'linear-gradient(135deg, var(--primary), var(--accent))',
+              color: 'white'
+            }}
+            rippleColor="rgba(255, 255, 255, 0.6)"
           >
             {isLoading ? (
               <span className="flex items-center justify-center">
@@ -137,16 +174,17 @@ export default function LoginForm() {
         </form>
 
           {/* Register Link */}
-          <div className="text-center pt-4 border-t-2 border-gray-200 dark:border-gray-800">
-            <p className="text-gray-700 dark:text-gray-300">
+          <div className="text-center pt-4" style={{ borderTop: `2px solid var(--border)` }}>
+            <p style={{ color: 'var(--gray-600)' }}>
               Don't have an account?{' '}
-              <Link href="/register" className="text-blue-800 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 font-semibold">
+              <Link href="/register" className="font-semibold transition-colors" style={{ color: 'var(--accent)' }}>
                 Sign up
               </Link>
             </p>
           </div>
         </div>
       </ShineBorder>
+      </div>
     </div>
   );
 }

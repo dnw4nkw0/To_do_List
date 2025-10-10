@@ -6,18 +6,21 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth, withAuth } from '@/contexts/AuthContext';
 import Calendar14Day from '@/components/calendar/Calendar14Day';
 import DayView from '@/components/calendar/DayView';
 import ListView from '@/components/calendar/ListView';
 import ThemeToggle from '@/components/layout/ThemeToggle';
 import AddTaskModal from '@/components/todo/AddTaskModal';
+import EditTaskModal from '@/components/todo/EditTaskModal';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
-import TextHighlighter from '@/components/magicui/text-highlighter';
 import Terminal from '@/components/magicui/terminal';
-import type { CalendarDay } from '@/types';
+import type { CalendarDay, UserStats, Todo } from '@/types';
+import { getUserStats } from '@/lib/api/client';
+import apiClient from '@/lib/api/client';
+import { getPriorityColor } from '@/lib/utils/colors';
 
 type ViewMode = 'calendar' | 'list';
 
@@ -27,66 +30,254 @@ function DashboardPage() {
   const [showAddTask, setShowAddTask] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
+  const [stats, setStats] = useState<UserStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [allTasks, setAllTasks] = useState<Todo[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [editingTask, setEditingTask] = useState<Todo | null>(null);
   
   const { user, logout } = useAuth();
+
+  // ========== API CALLS ==========
+
+  /**
+   * Fetch user statistics
+   * Memoized with useCallback to prevent recreation on every render
+   */
+  const fetchStats = useCallback(async () => {
+    try {
+      setStatsLoading(true);
+      const data = await getUserStats();
+      setStats(data);
+    } catch (error) {
+      console.error('Failed to fetch stats:', error);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
+
+  /**
+   * Fetch all tasks for the to-do list below calendar
+   * Memoized with useCallback to prevent recreation on every render
+   */
+  const fetchAllTasks = useCallback(async () => {
+    try {
+      setTasksLoading(true);
+      const response = await apiClient.get('/api/todos');
+      setAllTasks(response.data);
+    } catch (error) {
+      console.error('Failed to fetch tasks:', error);
+    } finally {
+      setTasksLoading(false);
+    }
+  }, []);
+
+  // ========== EFFECTS ==========
+
+  /**
+   * Fetch user statistics on mount and when tasks change
+   * Optimized to reduce unnecessary API calls
+   */
+  useEffect(() => {
+    fetchStats();
+  }, [refreshKey, fetchStats]);
+
+  /**
+   * Fetch tasks only when in calendar view
+   * Prevents unnecessary fetches in list view
+   */
+  useEffect(() => {
+    if (viewMode === 'calendar') {
+      fetchAllTasks();
+    }
+  }, [refreshKey, viewMode, fetchAllTasks]);
 
   // ========== HANDLERS ==========
 
   /**
    * Handle day selection from calendar
+   * Memoized to prevent child component re-renders
    */
-  const handleDaySelect = (day: CalendarDay) => {
+  const handleDaySelect = useCallback((day: CalendarDay) => {
     setSelectedDay(day);
-  };
+  }, []);
 
   /**
    * Close day view
+   * Memoized to prevent child component re-renders
    */
-  const handleCloseDayView = () => {
+  const handleCloseDayView = useCallback(() => {
     setSelectedDay(null);
-  };
+  }, []);
 
   /**
    * Refresh calendar after task update
+   * Not memoized to avoid circular dependency
    */
   const handleTaskUpdate = () => {
     setRefreshKey(prev => prev + 1);
     setSelectedDay(null);
   };
 
+  /**
+   * Toggle task completion status
+   * Extracted to avoid code duplication
+   */
+  const handleToggleTaskComplete = async (task: Todo) => {
+    try {
+      const newStatus = task.status === 'completed' ? 'pending' : 'completed';
+      await apiClient.put(`/api/todos/${task.id}`, {
+        status: newStatus,
+        completed: newStatus === 'completed'
+      });
+      handleTaskUpdate();
+    } catch (err) {
+      console.error('Failed to update task:', err);
+      alert('Failed to update task status');
+    }
+  };
+
+  // ========== MEMOIZED VALUES ==========
+
+  /**
+   * Separate tasks with and without due dates
+   * Memoized to prevent recalculation on every render
+   */
+  const { tasksWithDueDates, tasksWithoutDueDates } = useMemo(() => {
+    const withDates = allTasks
+      .filter(t => t.due_date)
+      .sort((a, b) => new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime());
+    const withoutDates = allTasks.filter(t => !t.due_date);
+    
+    return {
+      tasksWithDueDates: withDates,
+      tasksWithoutDueDates: withoutDates
+    };
+  }, [allTasks]);
+
+  // ========== RENDER HELPERS ==========
+
+  /**
+   * Render a task card - extracted to avoid duplication
+   * Stable function that doesn't cause re-renders
+   */
+  const renderTaskCard = (task: Todo, showDueDate: boolean = true) => (
+    <div
+      key={task.id}
+      className="p-4 rounded-lg border-2 transition-all hover:shadow-md"
+      style={{
+        background: task.status === 'completed' ? 'var(--gray-100)' : 'var(--card-bg)',
+        borderColor: task.status === 'completed' ? 'var(--gray-300)' : 'var(--border)',
+        opacity: task.status === 'completed' ? 0.7 : 1
+      }}
+    >
+      <div className="flex items-start gap-3">
+        {/* Checkbox */}
+        <button
+          onClick={() => handleToggleTaskComplete(task)}
+          className="flex-shrink-0 mt-1"
+          aria-label={`Mark task ${task.status === 'completed' ? 'incomplete' : 'complete'}`}
+        >
+          <div
+            className="w-5 h-5 rounded border-2 flex items-center justify-center transition-all"
+            style={{
+              background: task.status === 'completed' ? 'var(--success)' : 'transparent',
+              borderColor: task.status === 'completed' ? 'var(--success)' : 'var(--border)'
+            }}
+          >
+            {task.status === 'completed' && (
+              <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </div>
+        </button>
+
+        {/* Task Content */}
+        <div className="flex-1 min-w-0">
+          <h4
+            className={`font-semibold ${task.status === 'completed' ? 'line-through' : ''}`}
+            style={{ color: 'var(--foreground)' }}
+          >
+            {task.title}
+          </h4>
+          {task.description && (
+            <p className="text-sm mt-1" style={{ color: 'var(--gray-600)' }}>
+              {task.description}
+            </p>
+          )}
+          <div className="flex items-center gap-2 mt-2 flex-wrap">
+            {showDueDate && task.due_date && (
+              <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--gray-200)', color: 'var(--foreground)' }}>
+                📅 {task.due_date}
+              </span>
+            )}
+            <span className={`text-xs px-2 py-1 rounded font-medium uppercase ${getPriorityColor(task.priority).bg} ${getPriorityColor(task.priority).text} ${getPriorityColor(task.priority).border} border`}>
+              {task.priority}
+            </span>
+            <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--gray-200)', color: 'var(--foreground)' }}>
+              {task.status}
+            </span>
+          </div>
+        </div>
+
+        {/* Edit Button */}
+        <button
+          onClick={() => setEditingTask(task)}
+          className="p-2 rounded-lg transition-all hover:bg-opacity-10"
+          style={{ color: 'var(--gray-600)' }}
+          aria-label="Edit task"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+
   // ========== RENDER ==========
 
   return (
-    <div className="min-h-screen bg-white dark:bg-black transition-colors duration-200">
-      {/* Header */}
-      <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+    <div className="min-h-screen transition-colors duration-300" style={{ background: 'var(--background)' }}>
+      {/* Header - Cosmic Design */}
+      <header className="shadow-lg" style={{ 
+        background: 'var(--card-bg)', 
+        borderBottom: `2px solid var(--border)`,
+        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
+      }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
           <div className="flex items-center justify-between">
+            {/* Title Section */}
             <div>
-              <h1 className="text-3xl font-bold text-black dark:text-white">
-                📝 <TextHighlighter text="To-Do List" words={['To-Do', 'List']} duration={1500} />
+              <h1 className="text-3xl font-bold" style={{ color: 'var(--foreground)' }}>
+                🌌 To-Do List
               </h1>
-              <p className="text-gray-700 dark:text-gray-300 mt-1">
-                <TextHighlighter 
-                  text={`Welcome back, ${user?.full_name || user?.username}!`} 
-                  words={[user?.full_name || user?.username || '']}
-                  highlightClassName="text-blue-600 dark:text-blue-400 font-semibold"
-                  duration={1200}
-                />
+              <p className="mt-1 text-sm font-medium" style={{ color: 'var(--gray-600)' }}>
+                Welcome back, <span className="font-bold" style={{ color: 'var(--primary)' }}>
+                  {user?.full_name || user?.username}
+                </span>! ✨
               </p>
             </div>
             
+            {/* Actions Section */}
             <div className="flex items-center gap-3">
-              {/* View Toggle */}
-              <div className="flex bg-gray-200 dark:bg-gray-800 rounded-lg p-1">
+              {/* View Toggle - Cosmic Style */}
+              <div className="flex rounded-lg p-1" 
+                   style={{ 
+                     background: 'var(--gray-100)',
+                     border: '1px solid var(--border)'
+                   }}>
                 <RippleButton
                   onClick={() => setViewMode('calendar')}
-                  className={`px-4 py-2 rounded-md transition-all font-medium flex items-center gap-2 ${
-                    viewMode === 'calendar'
-                      ? 'bg-white dark:bg-gray-700 text-blue-800 dark:text-blue-400 shadow'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                  }`}
-                  rippleColor={viewMode === 'calendar' ? 'rgba(59, 130, 246, 0.4)' : 'rgba(156, 163, 175, 0.4)'}
+                  className="px-4 py-2 rounded-md transition-all duration-300 font-semibold flex items-center gap-2"
+                  style={{
+                    background: viewMode === 'calendar' ? 'var(--gradient-stellar)' : 'transparent',
+                    color: viewMode === 'calendar' ? '#FFFFFF' : 'var(--gray-600)',
+                    boxShadow: viewMode === 'calendar' ? '0 4px 12px rgba(6, 182, 212, 0.4)' : 'none',
+                    transform: viewMode === 'calendar' ? 'scale(1.02)' : 'scale(1)'
+                  }}
+                  rippleColor={viewMode === 'calendar' ? "rgba(255, 255, 255, 0.6)" : "rgba(6, 182, 212, 0.3)"}
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -95,12 +286,14 @@ function DashboardPage() {
                 </RippleButton>
                 <RippleButton
                   onClick={() => setViewMode('list')}
-                  className={`px-4 py-2 rounded-md transition-all font-medium flex items-center gap-2 ${
-                    viewMode === 'list'
-                      ? 'bg-white dark:bg-gray-700 text-blue-800 dark:text-blue-400 shadow'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                  }`}
-                  rippleColor={viewMode === 'list' ? 'rgba(59, 130, 246, 0.4)' : 'rgba(156, 163, 175, 0.4)'}
+                  className="px-4 py-2 rounded-md transition-all duration-300 font-semibold flex items-center gap-2"
+                  style={{
+                    background: viewMode === 'list' ? 'var(--gradient-stellar)' : 'transparent',
+                    color: viewMode === 'list' ? '#FFFFFF' : 'var(--gray-600)',
+                    boxShadow: viewMode === 'list' ? '0 4px 12px rgba(6, 182, 212, 0.4)' : 'none',
+                    transform: viewMode === 'list' ? 'scale(1.02)' : 'scale(1)'
+                  }}
+                  rippleColor={viewMode === 'list' ? "rgba(255, 255, 255, 0.6)" : "rgba(6, 182, 212, 0.3)"}
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
@@ -109,14 +302,20 @@ function DashboardPage() {
                 </RippleButton>
               </div>
 
-              {/* Add Task Button */}
+              {/* Add Task Button - Cosmic Gradient */}
               <RippleButton
                 onClick={() => setShowAddTask(true)}
-                className="px-6 py-3 bg-blue-800 dark:bg-blue-600 text-white rounded-lg hover:bg-blue-900 dark:hover:bg-blue-500 transition-all font-semibold shadow-lg flex items-center gap-2"
-                rippleColor="rgba(255, 255, 255, 0.5)"
+                className="px-5 py-2.5 rounded-lg transition-all duration-300 font-semibold shadow-lg hover:shadow-xl flex items-center gap-2"
+                style={{
+                  background: 'var(--gradient-cosmic)',
+                  color: '#FFFFFF',
+                  boxShadow: '0 4px 14px rgba(59, 130, 246, 0.5)',
+                  transform: 'scale(1)'
+                }}
+                rippleColor="rgba(255, 255, 255, 0.7)"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
                 </svg>
                 Add Task
               </RippleButton>
@@ -124,12 +323,20 @@ function DashboardPage() {
               {/* Theme Toggle */}
               <ThemeToggle />
               
-              {/* Logout Button */}
+              {/* Logout Button - Nebula Gradient */}
               <RippleButton
                 onClick={logout}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
-                rippleColor="rgba(255, 255, 255, 0.4)"
+                className="px-4 py-2.5 rounded-lg transition-all duration-300 font-semibold shadow-lg hover:shadow-xl flex items-center gap-2"
+                style={{
+                  background: 'var(--gradient-nebula)',
+                  color: '#FFFFFF',
+                  boxShadow: '0 4px 14px rgba(236, 72, 153, 0.5)'
+                }}
+                rippleColor="rgba(255, 255, 255, 0.7)"
               >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
                 Logout
               </RippleButton>
             </div>
@@ -140,95 +347,9 @@ function DashboardPage() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="space-y-8">
-          {/* Quick Stats */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <ShineBorder
-              className="rounded-xl shadow-lg"
-              color="rgba(59, 130, 246, 0.6)"
-              borderWidth={2}
-              duration={10}
-            >
-              <div className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 dark:text-gray-400 text-sm">Total Tasks</p>
-                    <p className="text-3xl font-bold text-black dark:text-white mt-1">
-                      {/* This would come from stats API */}
-                      -
-                    </p>
-                  </div>
-                  <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </ShineBorder>
-
-            <ShineBorder
-              className="rounded-xl shadow-lg"
-              color="rgba(34, 197, 94, 0.6)"
-              borderWidth={2}
-              duration={12}
-            >
-              <div className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 dark:text-gray-400 text-sm">Completed</p>
-                    <p className="text-3xl font-bold text-green-600 dark:text-green-400 mt-1">
-                      -
-                    </p>
-                  </div>
-                  <div className="w-12 h-12 bg-green-100 dark:bg-green-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </ShineBorder>
-
-            <ShineBorder
-              className="rounded-xl shadow-lg"
-              color="rgba(249, 115, 22, 0.6)"
-              borderWidth={2}
-              duration={14}
-            >
-              <div className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 dark:text-gray-400 text-sm">Pending</p>
-                    <p className="text-3xl font-bold text-orange-600 dark:text-orange-400 mt-1">
-                      -
-                    </p>
-                  </div>
-                  <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6 text-orange-600 dark:text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </ShineBorder>
-          </div>
-
-          {/* Calendar/List Section */}
-          <div>
-            {viewMode === 'calendar' ? (
-              <Calendar14Day 
-                key={refreshKey}
-                onDaySelect={handleDaySelect}
-                selectedDate={selectedDay?.date}
-              />
-            ) : (
-              <ListView key={refreshKey} />
-            )}
-          </div>
-
           {/* Quick Start Guide - Terminal Component */}
           <div className="max-w-4xl mx-auto">
-            <Terminal title="Quick Start Guide" collapsible={true} defaultCollapsed={false}>
+            <Terminal title="Quick Start Guide" collapsible={true} defaultCollapsed={true}>
 {`# Welcome to your To-Do List Application! 🎉
 
 ## Quick Actions:
@@ -259,6 +380,175 @@ Click       - Ripple effect on buttons!
 Happy organizing! 📝✨`}
             </Terminal>
           </div>
+
+          {/* Quick Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <ShineBorder
+              className="rounded-xl shadow-lg"
+              color="var(--accent)"
+              borderWidth={2}
+              duration={10}
+            >
+              <div className="p-6" style={{ background: 'var(--card-bg)' }}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm" style={{ color: 'var(--gray-600)' }}>Total Tasks</p>
+                    <p className="text-3xl font-bold mt-1" style={{ color: 'var(--foreground)' }}>
+                      {statsLoading ? (
+                        <span className="animate-pulse">...</span>
+                      ) : (
+                        stats?.total ?? 0
+                      )}
+                    </p>
+                  </div>
+                  <div className="w-12 h-12 rounded-lg flex items-center justify-center" 
+                       style={{ background: 'var(--accent-light)' }}>
+                    <svg className="w-6 h-6" fill="none" stroke="var(--accent)" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </ShineBorder>
+
+            <ShineBorder
+              className="rounded-xl shadow-lg"
+              color="var(--success)"
+              borderWidth={2}
+              duration={12}
+            >
+              <div className="p-6" style={{ background: 'var(--card-bg)' }}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm" style={{ color: 'var(--gray-600)' }}>Completed</p>
+                    <p className="text-3xl font-bold mt-1" style={{ color: 'var(--success)' }}>
+                      {statsLoading ? (
+                        <span className="animate-pulse">...</span>
+                      ) : (
+                        stats?.completed ?? 0
+                      )}
+                    </p>
+                  </div>
+                  <div className="w-12 h-12 rounded-lg flex items-center justify-center" 
+                       style={{ background: 'var(--success-light)' }}>
+                    <svg className="w-6 h-6" fill="none" stroke="var(--success)" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </ShineBorder>
+
+            <ShineBorder
+              className="rounded-xl shadow-lg"
+              color={["#FFB800", "#FF6B00", "#FFD700"]}
+              borderWidth={3}
+              duration={10}
+            >
+              <div className="p-6" style={{ background: 'var(--card-bg)' }}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm" style={{ color: 'var(--gray-600)' }}>Pending</p>
+                    <p className="text-3xl font-bold mt-1" style={{ color: '#FFB800' }}>
+                      {statsLoading ? (
+                        <span className="animate-pulse">...</span>
+                      ) : (
+                        stats?.pending ?? 0
+                      )}
+                    </p>
+                  </div>
+                  <div className="w-12 h-12 rounded-lg flex items-center justify-center" 
+                       style={{ background: 'rgba(255, 184, 0, 0.1)' }}>
+                    <svg className="w-6 h-6" fill="none" stroke="#FFB800" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </ShineBorder>
+          </div>
+
+          {/* Calendar/List Section */}
+          <div>
+            {viewMode === 'calendar' ? (
+              <>
+                <Calendar14Day 
+                  key={refreshKey}
+                  onDaySelect={handleDaySelect}
+                  selectedDate={selectedDay?.date}
+                />
+                
+                {/* To-Do List below Calendar */}
+                <div style={{ marginTop: '25px' }}>
+                  <ShineBorder
+                    className="rounded-xl shadow-lg"
+                    color="var(--accent)"
+                    borderWidth={2}
+                    duration={15}
+                  >
+                    <div style={{ background: 'var(--card-bg)' }}>
+                      {/* Header */}
+                      <div className="px-6 py-4 border-b" style={{ borderColor: 'var(--border)' }}>
+                        <h2 className="text-2xl font-bold" style={{ color: 'var(--foreground)' }}>
+                          📋 To-Do List
+                        </h2>
+                        <p className="text-sm mt-1" style={{ color: 'var(--gray-600)' }}>
+                          All your tasks organized by due date
+                        </p>
+                      </div>
+
+                      {/* Tasks List */}
+                      <div className="p-6">
+                        {tasksLoading ? (
+                          <div className="animate-pulse space-y-4">
+                            {[...Array(3)].map((_, i) => (
+                              <div key={i} className="h-20 rounded" style={{ background: 'var(--gray-200)' }}></div>
+                            ))}
+                          </div>
+                        ) : allTasks.length === 0 ? (
+                          <div className="text-center py-12">
+                            <svg className="w-16 h-16 mx-auto mb-4" fill="none" stroke="var(--gray-400)" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                            </svg>
+                            <p className="text-lg" style={{ color: 'var(--foreground)' }}>No tasks yet</p>
+                            <p className="text-sm mt-2" style={{ color: 'var(--gray-600)' }}>Click "Add Task" to create your first task</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-6">
+                            {/* Tasks with due dates */}
+                            {tasksWithDueDates.length > 0 && (
+                              <div>
+                                <h3 className="text-lg font-semibold mb-3" style={{ color: 'var(--foreground)' }}>
+                                  📅 With Due Dates ({tasksWithDueDates.length})
+                                </h3>
+                                <div className="space-y-3">
+                                  {tasksWithDueDates.map(task => renderTaskCard(task, true))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Tasks without due dates */}
+                            {tasksWithoutDueDates.length > 0 && (
+                              <div>
+                                <h3 className="text-lg font-semibold mb-3" style={{ color: 'var(--foreground)' }}>
+                                  📝 Without Due Dates ({tasksWithoutDueDates.length})
+                                </h3>
+                                <div className="space-y-3">
+                                  {tasksWithoutDueDates.map(task => renderTaskCard(task, false))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </ShineBorder>
+                </div>
+              </>
+            ) : (
+              <ListView key={refreshKey} />
+            )}
+          </div>
         </div>
       </main>
 
@@ -277,6 +567,23 @@ Happy organizing! 📝✨`}
         onClose={() => setShowAddTask(false)}
         onTaskCreated={handleTaskUpdate}
       />
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <EditTaskModal
+          isOpen={true}
+          task={editingTask}
+          onClose={() => setEditingTask(null)}
+          onTaskUpdated={() => {
+            handleTaskUpdate();
+            setEditingTask(null);
+          }}
+          onTaskDeleted={() => {
+            handleTaskUpdate();
+            setEditingTask(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -46,13 +46,22 @@ export default function Terminal({
   return (
     <div
       className={cn(
-        'rounded-lg overflow-hidden border border-gray-300 dark:border-gray-700',
-        'bg-white dark:bg-gray-900 shadow-2xl',
+        'rounded-lg overflow-hidden shadow-2xl',
         className
       )}
+      style={{ 
+        border: '1px solid var(--border)',
+        background: 'var(--card-bg)'
+      }}
     >
       {/* Terminal Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700">
+      <div 
+        className="flex items-center justify-between px-4 py-3"
+        style={{ 
+          background: 'var(--gray-100)',
+          borderBottom: '1px solid var(--border)'
+        }}
+      >
         <div className="flex items-center gap-2">
           {/* Traffic Light Buttons */}
           <div className="flex gap-2">
@@ -62,14 +71,23 @@ export default function Terminal({
           </div>
           
           {/* Title */}
-          <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">{title}</span>
+          <span className="ml-2 text-sm" style={{ color: 'var(--gray-600)' }}>{title}</span>
         </div>
         
         <div className="flex items-center gap-2">
           {/* Copy Button */}
           <button
             onClick={handleCopy}
-            className="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+            className="p-1.5 rounded transition-colors"
+            style={{ color: 'var(--gray-600)' }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'var(--gray-200)';
+              e.currentTarget.style.color = 'var(--foreground)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.color = 'var(--gray-600)';
+            }}
             title="Copy to clipboard"
           >
             {copied ? (
@@ -87,7 +105,16 @@ export default function Terminal({
           {collapsible && (
             <button
               onClick={() => setIsCollapsed(!isCollapsed)}
-              className="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white flex items-center gap-1.5"
+              className="p-1.5 rounded transition-colors flex items-center gap-1.5"
+              style={{ color: 'var(--gray-600)' }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = 'var(--gray-200)';
+                e.currentTarget.style.color = 'var(--foreground)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'transparent';
+                e.currentTarget.style.color = 'var(--gray-600)';
+              }}
               title={isCollapsed ? "Expand" : "Collapse"}
             >
               <span className="text-xs font-medium">{isCollapsed ? 'Show' : 'Hide'}</span>
@@ -111,21 +138,21 @@ export default function Terminal({
           {showLineNumbers && lines ? (
             <div className="flex">
               {/* Line Numbers */}
-              <div className="select-none text-gray-400 dark:text-gray-600 pr-4 text-right">
+              <div className="select-none pr-4 text-right" style={{ color: 'var(--gray-400)', fontWeight: 'bold' }}>
                 {lines.map((_, index) => (
                   <div key={index}>{index + 1}</div>
                 ))}
               </div>
               
               {/* Code Content */}
-              <div className="flex-1 text-blue-700 dark:text-green-400">
+              <div className="flex-1" style={{ color: 'var(--accent)', fontWeight: 'bold' }}>
                 {lines.map((line, index) => (
                   <div key={index}>{line || '\u00A0'}</div>
                 ))}
               </div>
             </div>
           ) : (
-            <pre className="text-blue-700 dark:text-green-400 whitespace-pre-wrap">
+            <pre className="whitespace-pre-wrap" style={{ color: 'var(--accent)', fontWeight: 'bold' }}>
               {children}
             </pre>
           )}
