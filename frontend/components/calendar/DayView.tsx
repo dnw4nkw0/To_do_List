@@ -12,6 +12,7 @@ import type { CalendarDay, Todo, TodoUpdate } from '@/types';
 import { formatDate, getRelativeDateText, isOverdue } from '@/lib/utils/dates';
 import { getPriorityColor, getStatusColor } from '@/lib/utils/colors';
 import { updateTodo, deleteTodo } from '@/lib/api/client';
+import EditTaskModal from '@/components/todo/EditTaskModal';
 
 /**
  * Props for DayView component
@@ -28,6 +29,7 @@ interface DayViewProps {
 export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
   // ========== STATE ==========
   const [updatingTasks, setUpdatingTasks] = useState<Set<string>>(new Set());
+  const [editingTask, setEditingTask] = useState<Todo | null>(null);
 
   // ========== HANDLERS ==========
 
@@ -36,9 +38,9 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
    */
   const handleToggleComplete = async (task: Todo) => {
     try {
-      setUpdatingTasks(prev => new Set(prev).add(task._id));
+      setUpdatingTasks(prev => new Set(prev).add(task.id));
       
-      await updateTodo(task._id, {
+      await updateTodo(task.id, {
         completed: !task.completed
       });
       
@@ -49,7 +51,7 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
     } finally {
       setUpdatingTasks(prev => {
         const newSet = new Set(prev);
-        newSet.delete(task._id);
+        newSet.delete(task.id);
         return newSet;
       });
     }
@@ -153,14 +155,14 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
           ) : (
             <div className="space-y-3">
               {sortedTasks.map((task) => {
-                const isUpdating = updatingTasks.has(task._id);
+                const isUpdating = updatingTasks.has(task.id);
                 const priorityColors = getPriorityColor(task.priority);
                 const statusColors = getStatusColor(task.status);
                 const taskOverdue = isOverdue(task.due_date, task.completed);
 
                 return (
                   <div
-                    key={task._id}
+                    key={task.id}
                     className={`
                       p-4 rounded-lg border-2 transition-all
                       ${task.completed ? 'bg-gray-50 border-gray-200 opacity-75' : 'bg-white border-gray-300'}
@@ -231,16 +233,30 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
                         </div>
                       </div>
 
-                      {/* Delete Button */}
-                      <button
-                        onClick={() => handleDeleteTask(task._id)}
-                        className="flex-shrink-0 p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                        title="Delete task"
-                      >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                      </button>
+                      {/* Action Buttons */}
+                      <div className="flex-shrink-0 flex gap-1">
+                        {/* Edit Button */}
+                        <button
+                          onClick={() => setEditingTask(task)}
+                          className="p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                          title="Edit task"
+                        >
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                        </button>
+                        
+                        {/* Delete Button */}
+                        <button
+                          onClick={() => handleDeleteTask(task.id)}
+                          className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                          title="Delete task"
+                        >
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -259,6 +275,24 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
           </button>
         </div>
       </div>
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <EditTaskModal
+          isOpen={true}
+          task={editingTask}
+          onClose={() => setEditingTask(null)}
+          onTaskUpdated={() => {
+            onTaskUpdate();
+            setEditingTask(null);
+          }}
+          onTaskDeleted={() => {
+            onTaskUpdate();
+            setEditingTask(null);
+            onClose(); // Also close the day view
+          }}
+        />
+      )}
     </div>
   );
 }

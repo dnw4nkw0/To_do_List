@@ -106,7 +106,7 @@ export interface TodoUpdate {
  * Complete todo item from API
  */
 export interface Todo {
-  _id: string;
+  id: string;
   user_id: string;
   title: string;
   description?: string;

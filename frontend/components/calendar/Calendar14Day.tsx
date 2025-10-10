@@ -120,16 +120,16 @@ export default function Calendar14Day({ onDaySelect, selectedDate }: Calendar14D
     const dotsToShow = sortedPriorities.slice(0, 4);
 
     return (
-      <div className="flex justify-center gap-1 mt-1">
+      <div className="flex justify-center gap-1.5 mt-2">
         {dotsToShow.map((priority, index) => (
           <div
             key={index}
-            className={`w-1.5 h-1.5 rounded-full ${getCalendarDotColor(priority)}`}
+            className={`w-3 h-3 rounded-full shadow-sm ${getCalendarDotColor(priority)}`}
             title={`${priorityCounts.get(priority)} ${priority} priority task(s)`}
           />
         ))}
         {day.task_count > 4 && (
-          <div className="w-1.5 h-1.5 rounded-full bg-gray-400" title={`+${day.task_count - 4} more`} />
+          <div className="w-3 h-3 rounded-full bg-gray-400 shadow-sm" title={`+${day.task_count - 4} more`} />
         )}
       </div>
     );
