@@ -1,0 +1,38 @@
+╔══════════════════════════════════════════════════════════════╗
+║                    HOTFIX: DayView Error                      ║
+╚══════════════════════════════════════════════════════════════╝
+
+🐛 BUG REPORT
+═══════════════════════════════════════════════════════════════
+Error: ReferenceError: Can't find variable: getPriorityOption
+Location: DayView.tsx line 270
+Severity: CRITICAL (Component crashes on open)
+
+🔍 ROOT CAUSE
+═══════════════════════════════════════════════════════════════
+During refactoring, we created shared priority constants but
+forgot to add the import to DayView.tsx (though it was added
+to ListView.tsx and dashboard/page.tsx).
+
+✅ FIX APPLIED
+═══════════════════════════════════════════════════════════════
+File: frontend/components/calendar/DayView.tsx
+
+Added import on line 15:
+  import { getPriorityOption } from '@/lib/constants/priorities';
+
+🧪 TESTING
+═══════════════════════════════════════════════════════════════
+1. Refresh your browser
+2. Click on any day in the calendar
+3. Day view should now open without errors
+4. Priority badges should display correctly
+
+📝 UPDATED DOCUMENTATION
+═══════════════════════════════════════════════════════════════
+- DEBUGGING_REPORT.md updated with this issue
+- Total critical bugs found and fixed: 2
+
+═══════════════════════════════════════════════════════════════
+Status: ✅ RESOLVED
+Time to fix: < 2 minutes

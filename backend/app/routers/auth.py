@@ -907,3 +907,100 @@ async def check_password(
             "message": "Unable to check password status"
         }
 
+
+# ============================================================================
+# ACCOUNT DELETION ENDPOINT
+# ============================================================================
+
+class DeleteAccountRequest(BaseModel):
+    """Request model for account deletion with password confirmation."""
+    password: str = Field(..., min_length=1, description="Current password for confirmation")
+    confirmation: str = Field(..., pattern="^DELETE MY ACCOUNT$", description="Must be exactly 'DELETE MY ACCOUNT'")
+
+
+@router.delete("/account", status_code=status.HTTP_200_OK)
+async def delete_account(
+    request: DeleteAccountRequest,
+    current_user: dict = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
+):
+    """
+    Delete user account and all associated data (CASCADE DELETE).
+    
+    This is a DESTRUCTIVE operation that permanently removes:
+    - The user account
+    - All tasks/todos created by the user
+    - All custom labels created by the user
+    
+    Security Measures:
+    - Requires password confirmation
+    - Requires explicit confirmation phrase
+    - Requires valid authentication token
+    - Cannot be undone
+    
+    NIST CSF: PR.DS-1 (Data lifecycle management)
+    GDPR: Right to be forgotten (Art. 17)
+    """
+    try:
+        # 1. Verify user exists
+        user = crud_users.get_user_by_id(db, current_user["id"])
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+        
+        # 2. Verify password
+        if not verify_password(request.password, user["hashed_password"]):
+            log_security_event(
+                db=db,
+                event_type="account_deletion_failed",
+                user_id=current_user["id"],
+                username=user["username"],
+                details={"reason": "Invalid password"}
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid password"
+            )
+        
+        # 3. Perform cascade deletion
+        deletion_stats = crud_users.delete_user_cascade(db, current_user["id"])
+        
+        # 4. Log the security event
+        log_security_event(
+            db=db,
+            event_type="account_deleted",
+            user_id=current_user["id"],
+            username=user["username"],
+            details={
+                "todos_deleted": deletion_stats["todos_deleted"],
+                "labels_deleted": deletion_stats["labels_deleted"]
+            }
+        )
+        
+        logger.info(
+            f"Account deleted: {user['username']} "
+            f"(todos: {deletion_stats['todos_deleted']}, "
+            f"labels: {deletion_stats['labels_deleted']})"
+        )
+        
+        return {
+            "message": "Account successfully deleted",
+            "username": user["username"],
+            "deletion_summary": {
+                "account": deletion_stats["user_deleted"],
+                "tasks_removed": deletion_stats["todos_deleted"],
+                "labels_removed": deletion_stats["labels_deleted"]
+            }
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Account deletion failed: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=sanitize_error_message(str(e), expose_details=False)
+        )
+

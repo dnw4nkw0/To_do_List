@@ -56,6 +56,28 @@ import { useUserStats, useTasks, useLabels, usePasswordStatus } from '@/hooks';
 
 ---
 
+**❌ CRITICAL #2: Missing Import in DayView**
+
+**Problem**: `DayView.tsx` uses `getPriorityOption` without importing it
+
+**Location**: `frontend/components/calendar/DayView.tsx:270`
+
+**Error**:
+```
+ReferenceError: Can't find variable: getPriorityOption
+```
+
+**Fix Applied**:
+```typescript
+// Added import
+import { getPriorityOption } from '@/lib/constants/priorities';
+```
+
+**Impact**: HIGH - Day view would crash when opened  
+**Status**: ✅ FIXED
+
+---
+
 ### Analysis
 
 **Backend Structure**:
@@ -381,7 +403,8 @@ const handleToggleComplete = useCallback(async (task: Todo) => {
 ## 📊 Issue Summary
 
 ### Critical Issues (Application-Breaking)
-1. ❌ **Hook import paths** - FIXED ✅
+1. ❌ **Hook import paths in dashboard** - FIXED ✅
+2. ❌ **Missing getPriorityOption import in DayView** - FIXED ✅
 
 ### Warnings (Should Be Addressed)
 1. ⚠️ **Console.log statements** - Remove for production

@@ -12,6 +12,7 @@ import type { CalendarDay, Todo, TodoUpdate, Label } from '@/types';
 import { formatDate, getRelativeDateText, isOverdue } from '@/lib/utils/dates';
 import { getStatusColor } from '@/lib/utils/colors';
 import { updateTodo, deleteTodo, getLabels } from '@/lib/api/client';
+import { getPriorityOption } from '@/lib/constants/priorities';
 import EditTaskModal from '@/components/todo/EditTaskModal';
 import AddTaskModal from '@/components/todo/AddTaskModal';
 
