@@ -42,8 +42,28 @@
 
 ## 🚀 Quick Start
 
-### Prerequisites
+### Super Simple Start (One Command!)
 
+```bash
+./start.sh
+```
+
+**Access:**
+- Frontend: http://localhost:3000
+- Backend: http://localhost:8000
+- API Docs: http://localhost:8000/docs
+
+**Common Commands:**
+- `./start.sh --stop` - Stop everything
+- `./start.sh --status` - Check status
+- `./start.sh --restart` - Restart services
+- `./start.sh --logs` - View logs
+
+---
+
+### Full Setup (First Time)
+
+**Prerequisites:**
 - **Python** 3.12+
 - **Node.js** 18+
 - **MongoDB Atlas** account or local MongoDB
