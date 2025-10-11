@@ -86,7 +86,7 @@ export function validatePassword(password: string): ValidationResult {
  * Check if password meets minimum length (for legacy password checking)
  */
 export function passwordMeetsMinimumLength(password: string, minLength: number = 12): boolean {
-  return password && password.length >= minLength;
+  return !!(password && password.length >= minLength);
 }
 
 /**

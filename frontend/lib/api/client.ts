@@ -97,7 +97,7 @@ apiClient.interceptors.response.use(
     // Return successful response data
     return response;
   },
-  (error: AxiosError) => {
+  (error: any) => {
     // Handle authentication errors
     if (error.response?.status === 401) {
       // Token expired or invalid
@@ -111,10 +111,11 @@ apiClient.interceptors.response.use(
     }
     
     // Format error for consistent handling
+    const responseData: any = error.response?.data || {};
     const apiError: ApiError = {
-      error: error.response?.data?.error || 'Request failed',
-      message: error.response?.data?.message || error.message,
-      detail: error.response?.data?.detail
+      error: responseData.error || 'Request failed',
+      message: responseData.message || error.message || 'An error occurred',
+      detail: responseData.detail
     };
     
     return Promise.reject(apiError);

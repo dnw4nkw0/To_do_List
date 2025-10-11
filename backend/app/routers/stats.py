@@ -7,12 +7,17 @@ Handles statistics and analytics endpoints including:
 - Task breakdowns by priority and status
 - Overdue task tracking
 """
+import logging
 
 from fastapi import APIRouter, HTTPException, Depends
 from datetime import datetime, date, timezone
 
 # Import database functions
-from app.database import get_todos_collection
+from app.database import get_database
+from pymongo.database import Database
+
+# Import CRUD operations
+from app.crud import stats as crud_stats
 
 # Import models
 from app.models import (
@@ -25,6 +30,9 @@ from app.auth import get_current_active_user
 
 router = APIRouter(prefix="/api/stats", tags=["Statistics"])
 
+# Configure logger
+logger = logging.getLogger(__name__)
+
 
 # ============================================================================
 # STATISTICS ENDPOINTS
@@ -34,7 +42,10 @@ router = APIRouter(prefix="/api/stats", tags=["Statistics"])
     "/summary",
     summary="Get User Statistics"
 )
-async def get_user_stats(current_user = Depends(get_current_active_user)):
+async def get_user_stats(
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
+):
     """
     Get statistics about user's todos
     
@@ -48,62 +59,22 @@ async def get_user_stats(current_user = Depends(get_current_active_user)):
     - Overdue tasks
     """
     try:
-        todos_collection = get_todos_collection()
+        stats = crud_stats.get_user_stats(db, str(current_user.id))
         
-        user_query = {"user_id": str(current_user.id)}
-        
-        # Basic counts
-        total = todos_collection.count_documents(user_query)
-        completed = todos_collection.count_documents({**user_query, "completed": True})
-        pending = todos_collection.count_documents({**user_query, "completed": False})
-        
-        # Priority counts
-        priority_counts = {}
-        for priority in TaskPriority:
-            count = todos_collection.count_documents({
-                **user_query,
-                "priority": priority.value
-            })
-            priority_counts[priority.value] = count
-        
-        # Status counts
-        status_counts = {}
-        for task_status in TaskStatus:
-            count = todos_collection.count_documents({
-                **user_query,
-                "status": task_status.value
-            })
-            status_counts[task_status.value] = count
-        
-        # Overdue tasks (past due date and not completed)
-        overdue = todos_collection.count_documents({
-            **user_query,
-            "completed": False,
-            "due_date": {"$lt": datetime.now(timezone.utc)}
-        })
-        
-        # Tasks due today
-        today_start = datetime.combine(date.today(), datetime.min.time())
-        today_end = datetime.combine(date.today(), datetime.max.time())
-        
-        due_today = todos_collection.count_documents({
-            **user_query,
-            "due_date": {"$gte": today_start, "$lte": today_end}
-        })
-        
+        # Additional stats can be calculated here if needed
+        completion_rate = round((stats['completed_tasks'] / stats['total_tasks'] * 100) if stats['total_tasks'] > 0 else 0, 2)
+
         return {
-            "total": total,
-            "completed": completed,
-            "pending": pending,
-            "completion_rate": round((completed / total * 100) if total > 0 else 0, 2),
-            "by_priority": priority_counts,
-            "by_status": status_counts,
-            "overdue": overdue,
-            "due_today": due_today
+            "total_tasks": stats['total_tasks'],
+            "completed_tasks": stats['completed_tasks'],
+            "pending_tasks": stats['pending_tasks'],
+            "total_labels": stats['total_labels'],
+            "completion_rate": completion_rate,
+            # Placeholder for other stats if you want to expand
         }
         
     except Exception as e:
-        print(f"Error fetching stats: {e}")
+        logger.error(f"Error fetching stats: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching stats: {str(e)}"

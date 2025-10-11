@@ -11,9 +11,14 @@ from fastapi import APIRouter, HTTPException, status, Depends, Request
 from datetime import datetime, timezone
 from bson import ObjectId
 from typing import List, Optional
+import logging
 
 # Import database functions
-from app.database import get_todos_collection
+from app.database import get_database
+from pymongo.database import Database
+
+# Import CRUD operations
+from app.crud import todos as crud_todos
 
 # Import models
 from app.models import (
@@ -43,6 +48,9 @@ from app.security_utils import (
 
 router = APIRouter(prefix="/api/todos", tags=["Todos"])
 
+# Configure logger
+logger = logging.getLogger(__name__)
+
 
 # ============================================================================
 # TODO CRUD ENDPOINTS
@@ -57,7 +65,8 @@ router = APIRouter(prefix="/api/todos", tags=["Todos"])
 async def create_todo(
     todo: TodoCreate,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Create a new todo item
@@ -77,45 +86,30 @@ async def create_todo(
     client_ip = get_client_ip(request) if request else None
     
     try:
-        todos_collection = get_todos_collection()
-        
-        # Create todo document with sanitized inputs
-        todo_dict = todo.dict()
-        todo_dict["title"] = sanitize_string_input(todo_dict["title"], max_length=200)
-        if todo_dict.get("description"):
-            todo_dict["description"] = sanitize_string_input(todo_dict["description"], max_length=1000)
-        
-        todo_dict["user_id"] = str(current_user.id)
-        todo_dict["created_at"] = datetime.now(timezone.utc)
-        todo_dict["updated_at"] = datetime.now(timezone.utc)
-        
-        # Convert date to datetime for MongoDB storage if present
-        if todo_dict.get("due_date"):
-            todo_dict["due_date"] = datetime.combine(
-                todo_dict["due_date"],
-                datetime.min.time()
-            )
-        
-        # Insert into database
-        result = todos_collection.insert_one(todo_dict)
+        # Sanitize inputs before creating
+        todo.title = sanitize_string_input(todo.title, max_length=200)
+        if todo.description:
+            todo.description = sanitize_string_input(todo.description, max_length=1000)
+
+        todo_doc = crud_todos.create_todo(db, todo, str(current_user.id))
         
         # Log data access
         log_data_access(
             user_id=str(current_user.id),
             resource_type="todo",
             action="create",
-            resource_id=str(result.inserted_id),
+            resource_id=str(todo_doc["_id"]),
             ip_address=client_ip
         )
         
         # Prepare response
-        todo_dict["id"] = str(result.inserted_id)
+        todo_doc["id"] = str(todo_doc["_id"])
         
         # Convert datetime back to date for response
-        if todo_dict.get("due_date"):
-            todo_dict["due_date"] = todo_dict["due_date"].date()
+        if todo_doc.get("due_date"):
+            todo_doc["due_date"] = todo_doc["due_date"].date()
         
-        return TodoResponse(**todo_dict)
+        return TodoResponse(**todo_doc)
         
     except Exception as e:
         # Log error internally
@@ -130,7 +124,7 @@ async def create_todo(
         # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
+            detail=sanitize_error_message(str(e), expose_details=False)
         )
 
 
@@ -143,7 +137,8 @@ async def get_todos(
     completed: Optional[bool] = None,
     priority: Optional[TaskPriority] = None,
     status_filter: Optional[TaskStatus] = None,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
 ):
     """
     Get all todos for the current user
@@ -157,26 +152,13 @@ async def get_todos(
     NIST CSF: PR.AC-4 - Access permissions managed
     """
     try:
-        todos_collection = get_todos_collection()
-        
-        # Build query filter
-        # Always filter by user_id to ensure users only see their own todos
-        query = {"user_id": str(current_user.id)}
-        
-        if completed is not None:
-            query["completed"] = completed
-        
-        if priority is not None:
-            query["priority"] = priority.value
-        
-        if status_filter is not None:
-            query["status"] = status_filter.value
-        
-        # Fetch todos sorted by due date (ascending) and created date (descending)
-        todos = list(todos_collection.find(query).sort([
-            ("due_date", 1),
-            ("created_at", -1)
-        ]))
+        todos = crud_todos.get_todos_by_user(
+            db,
+            user_id=str(current_user.id),
+            completed=completed,
+            priority=priority,
+            status_filter=status_filter
+        )
         
         # Format response
         formatted_todos = []
@@ -193,7 +175,7 @@ async def get_todos(
         return formatted_todos
         
     except Exception as e:
-        print(f"Error fetching todos: {e}")
+        logger.error(f"Error fetching todos: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching todos: {str(e)}"
@@ -208,7 +190,8 @@ async def get_todos(
 async def get_todo(
     todo_id: str,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Get a specific todo by ID
@@ -218,28 +201,9 @@ async def get_todo(
     Security: ID validation and sanitization
     """
     client_ip = get_client_ip(request) if request else None
-    todo_id_sanitized = sanitize_object_id(todo_id)
     
     try:
-        if not todo_id_sanitized:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid task ID format"
-            )
-        
-        todos_collection = get_todos_collection()
-        
-        # Validate ObjectId format
-        try:
-            object_id = ObjectId(todo_id_sanitized)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid task ID format"
-            )
-        
-        # Fetch todo
-        todo = todos_collection.find_one({"_id": object_id})
+        todo = crud_todos.get_todo_by_id(db, todo_id)
         
         if not todo:
             raise HTTPException(
@@ -252,7 +216,7 @@ async def get_todo(
             log_authorization_check(
                 user_id=str(current_user.id),
                 resource_type="todo",
-                resource_id=todo_id_sanitized,
+                resource_id=todo_id,
                 action="read",
                 granted=False,
                 ip_address=client_ip
@@ -277,7 +241,7 @@ async def get_todo(
         log_security_event(
             event_type="todo_fetch_error",
             user_id=str(current_user.id),
-            resource_id=todo_id_sanitized,
+            resource_id=todo_id,
             status="failure",
             ip_address=client_ip,
             details={"error": str(e)[:200]}
@@ -286,7 +250,7 @@ async def get_todo(
         # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
+            detail=sanitize_error_message(str(e), expose_details=False)
         )
 
 
@@ -299,7 +263,8 @@ async def update_todo(
     todo_id: str,
     todo_update: TodoUpdate,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Update an existing todo
@@ -311,28 +276,9 @@ async def update_todo(
     Security: Input sanitization and audit logging
     """
     client_ip = get_client_ip(request) if request else None
-    todo_id_sanitized = sanitize_object_id(todo_id)
     
     try:
-        if not todo_id_sanitized:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid task ID format"
-            )
-        
-        todos_collection = get_todos_collection()
-        
-        # Validate ObjectId format
-        try:
-            object_id = ObjectId(todo_id_sanitized)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid task ID format"
-            )
-        
-        # Check if todo exists and verify ownership
-        existing_todo = todos_collection.find_one({"_id": object_id})
+        existing_todo = crud_todos.get_todo_by_id(db, todo_id)
         
         if not existing_todo:
             raise HTTPException(
@@ -345,7 +291,7 @@ async def update_todo(
             log_authorization_check(
                 user_id=str(current_user.id),
                 resource_type="todo",
-                resource_id=todo_id_sanitized,
+                resource_id=todo_id,
                 action="update",
                 granted=False,
                 ip_address=client_ip
@@ -357,14 +303,13 @@ async def update_todo(
         
         # Build update data with sanitization
         update_data = {}
-        for k, v in todo_update.dict().items():
-            if v is not None:
-                if k == "title":
-                    update_data[k] = sanitize_string_input(v, max_length=200)
-                elif k == "description":
-                    update_data[k] = sanitize_string_input(v, max_length=1000)
-                else:
-                    update_data[k] = v
+        for k, v in todo_update.model_dump(exclude_unset=True).items():
+            if k == "title":
+                update_data[k] = sanitize_string_input(v, max_length=200)
+            elif k == "description":
+                update_data[k] = sanitize_string_input(v, max_length=1000)
+            else:
+                update_data[k] = v
         
         if not update_data:
             raise HTTPException(
@@ -372,23 +317,9 @@ async def update_todo(
                 detail="No fields to update"
             )
         
-        # Convert date to datetime if present
-        if "due_date" in update_data:
-            update_data["due_date"] = datetime.combine(
-                update_data["due_date"],
-                datetime.min.time()
-            )
+        matched_count = crud_todos.update_todo(db, todo_id, update_data)
         
-        # Add updated_at timestamp
-        update_data["updated_at"] = datetime.now(timezone.utc)
-        
-        # Update in database
-        result = todos_collection.update_one(
-            {"_id": object_id},
-            {"$set": update_data}
-        )
-        
-        if result.matched_count == 0:
+        if matched_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Task not found"
@@ -399,19 +330,20 @@ async def update_todo(
             user_id=str(current_user.id),
             resource_type="todo",
             action="update",
-            resource_id=todo_id_sanitized,
+            resource_id=todo_id,
             ip_address=client_ip
         )
         
         # Fetch and return updated todo
-        updated_todo = todos_collection.find_one({"_id": object_id})
-        updated_todo["id"] = str(updated_todo["_id"])
-        del updated_todo["_id"]
+        updated_todo = crud_todos.get_todo_by_id(db, todo_id)
+        if updated_todo:
+            updated_todo["id"] = str(updated_todo["_id"])
+            if updated_todo.get("due_date"):
+                updated_todo["due_date"] = updated_todo["due_date"].date()
+            return TodoResponse(**updated_todo)
         
-        if updated_todo.get("due_date"):
-            updated_todo["due_date"] = updated_todo["due_date"].date()
-        
-        return TodoResponse(**updated_todo)
+        # Fallback in case of an issue
+        raise HTTPException(status_code=500, detail="Could not retrieve updated task")
         
     except HTTPException:
         raise
@@ -420,7 +352,7 @@ async def update_todo(
         log_security_event(
             event_type="todo_update_error",
             user_id=str(current_user.id),
-            resource_id=todo_id_sanitized,
+            resource_id=todo_id,
             status="failure",
             ip_address=client_ip,
             details={"error": str(e)[:200]}
@@ -429,7 +361,7 @@ async def update_todo(
         # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
+            detail=sanitize_error_message(str(e), expose_details=False)
         )
 
 
@@ -440,7 +372,8 @@ async def update_todo(
 )
 async def delete_todo(
     todo_id: str,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
 ):
     """
     Delete a todo
@@ -449,19 +382,7 @@ async def delete_todo(
     NIST CSF: PR.AC-4 - Access permissions managed
     """
     try:
-        todos_collection = get_todos_collection()
-        
-        # Validate ObjectId format
-        try:
-            object_id = ObjectId(todo_id)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid todo ID format"
-            )
-        
-        # Check if todo exists and verify ownership
-        existing_todo = todos_collection.find_one({"_id": object_id})
+        existing_todo = crud_todos.get_todo_by_id(db, todo_id)
         
         if not existing_todo:
             raise HTTPException(
@@ -472,10 +393,9 @@ async def delete_todo(
         # Verify ownership
         require_resource_ownership(existing_todo["user_id"], current_user)
         
-        # Delete from database
-        result = todos_collection.delete_one({"_id": object_id})
+        deleted_count = crud_todos.delete_todo_by_id(db, todo_id)
         
-        if result.deleted_count == 0:
+        if deleted_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Todo with id {todo_id} not found"
@@ -489,7 +409,7 @@ async def delete_todo(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error deleting todo: {e}")
+        logger.error(f"Error deleting todo: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error deleting todo: {str(e)}"

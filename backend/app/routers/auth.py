@@ -15,9 +15,14 @@ from pydantic import BaseModel, Field
 from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from typing import Optional
+import logging
 
 # Import database functions
-from app.database import get_users_collection
+from app.database import get_database
+from pymongo.database import Database
+
+# Import CRUD operations
+from app.crud import users as crud_users
 
 # Import models
 from app.models import (
@@ -33,7 +38,6 @@ from app.auth import (
     authenticate_user,
     create_access_token,
     get_current_active_user,
-    ACCESS_TOKEN_EXPIRE_MINUTES,
     get_password_strength_score,
     generate_password_reset_token,
     decode_access_token
@@ -48,9 +52,14 @@ from app.security_utils import (
     log_data_access,
     get_client_ip
 )
+from app.config import get_settings
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
+# Configure logger
+logger = logging.getLogger(__name__)
+
+settings = get_settings()
 
 # ============================================================================
 # REQUEST MODELS
@@ -94,7 +103,7 @@ class PasswordResetDirect(BaseModel):
     "/check-username/{username}",
     summary="Check Username Availability"
 )
-async def check_username_availability(username: str):
+async def check_username_availability(username: str, db: Database = Depends(get_database)):
     """
     Check if a username is available for registration
     
@@ -123,8 +132,6 @@ async def check_username_availability(username: str):
     
     NIST CSF: PR.AC-1 - Identity and credentials management
     """
-    users_collection = get_users_collection()
-    
     # Sanitize input
     username_clean = sanitize_string_input(username.lower(), max_length=50)
     
@@ -137,7 +144,7 @@ async def check_username_availability(username: str):
         }
     
     # Check if username already exists
-    existing_user = users_collection.find_one({"username": username_clean})
+    existing_user = crud_users.get_user_by_username(db, username_clean)
     
     if existing_user:
         return {
@@ -159,7 +166,7 @@ async def check_username_availability(username: str):
     status_code=status.HTTP_201_CREATED,
     summary="Register New User"
 )
-async def register_user(user_data: UserCreate, request: Request = None):
+async def register_user(user_data: UserCreate, request: Request = None, db: Database = Depends(get_database)):
     """
     Register a new user account
     
@@ -185,12 +192,8 @@ async def register_user(user_data: UserCreate, request: Request = None):
     email_sanitized = sanitize_string_input(user_data.email.lower(), max_length=100)
     
     try:
-        users_collection = get_users_collection()
-        
         # Check if username already exists
-        existing_user = users_collection.find_one({
-            "username": username_sanitized
-        })
+        existing_user = crud_users.get_user_by_username(db, username_sanitized)
         
         if existing_user:
             log_security_event(
@@ -206,9 +209,7 @@ async def register_user(user_data: UserCreate, request: Request = None):
             )
         
         # Check if email already exists
-        existing_email = users_collection.find_one({
-            "email": email_sanitized
-        })
+        existing_email = crud_users.get_user_by_email(db, email_sanitized)
         
         if existing_email:
             log_security_event(
@@ -240,33 +241,20 @@ async def register_user(user_data: UserCreate, request: Request = None):
         # Hash the password
         hashed_password = hash_password(user_data.password)
         
-        # Create user document
-        current_time = datetime.now(timezone.utc)
-        user_doc = {
-            "username": username_sanitized,
-            "email": email_sanitized,
-            "full_name": sanitize_string_input(user_data.full_name, max_length=100),
-            "hashed_password": hashed_password,
-            "created_at": current_time,
-            "is_active": True,
-            "last_login": None,
-            "password_updated_at": current_time
-        }
-        
-        # Insert user into database
-        result = users_collection.insert_one(user_doc)
+        # Create user in database
+        user_doc = crud_users.create_user(db, user_data, hashed_password)
         
         # Log successful registration
         log_security_event(
             event_type="user_registered",
-            user_id=str(result.inserted_id),
+            user_id=str(user_doc["_id"]),
             username=username_sanitized,
             status="success",
             ip_address=client_ip
         )
         
         # Return user response (excluding password)
-        user_doc["id"] = str(result.inserted_id)
+        user_doc["id"] = str(user_doc["_id"])
         
         return UserResponse(**user_doc)
         
@@ -285,7 +273,7 @@ async def register_user(user_data: UserCreate, request: Request = None):
         # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
+            detail=sanitize_error_message(str(e), expose_details=False)
         )
 
 
@@ -294,7 +282,7 @@ async def register_user(user_data: UserCreate, request: Request = None):
     response_model=Token,
     summary="User Login"
 )
-async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = None):
+async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = None, db: Database = Depends(get_database)):
     """
     Authenticate user and return JWT access token
     
@@ -315,7 +303,7 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Reque
     
     try:
         # Authenticate user with username and password
-        user = authenticate_user(username_sanitized, form_data.password)
+        user = authenticate_user(db, username_sanitized, form_data.password)
         
         if not user:
             # Log failed authentication attempt
@@ -341,7 +329,7 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Reque
         )
         
         # Create JWT access token
-        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         access_token = create_access_token(
             data={
                 "sub": user.username,
@@ -353,7 +341,7 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Reque
         return {
             "access_token": access_token,
             "token_type": "bearer",
-            "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60
+            "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
         }
         
     except HTTPException:
@@ -371,7 +359,7 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Reque
         # Return sanitized error
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
+            detail=sanitize_error_message(str(e), expose_details=False)
         )
 
 
@@ -409,7 +397,8 @@ async def update_user_profile(
     email: Optional[str] = None,
     full_name: Optional[str] = None,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Update current user's profile information
@@ -430,7 +419,6 @@ async def update_user_profile(
         success=False
     )
     
-    users_collection = get_users_collection()
     update_data = {}
     
     # Sanitize and validate username
@@ -444,7 +432,7 @@ async def update_user_profile(
         
         # Check if username is taken
         if username != current_user.username:
-            existing = users_collection.find_one({"username": username})
+            existing = crud_users.get_user_by_username(db, username)
             if existing:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -466,7 +454,7 @@ async def update_user_profile(
         
         # Check if email is taken
         if email != current_user.email:
-            existing = users_collection.find_one({"email": email})
+            existing = crud_users.get_user_by_email(db, email)
             if existing:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -481,25 +469,19 @@ async def update_user_profile(
         update_data["full_name"] = full_name
     
     # Update user if there are changes
-    if update_data:
-        users_collection.update_one(
-            {"_id": current_user.id},
-            {"$set": update_data}
-        )
+    updated_user = crud_users.update_user_profile(db, current_user.id, update_data)
         
-        # Fetch updated user
-        updated_user = users_collection.find_one({"_id": current_user.id})
-        
-        # Log successful update
-        log_data_access(
-            user_id=str(current_user.id),
-            resource_type="user_profile",
-            resource_id=str(current_user.id),
-            action="update",
-            ip_address=get_client_ip(request),
-            success=True
-        )
-        
+    # Log successful update
+    log_data_access(
+        user_id=str(current_user.id),
+        resource_type="user_profile",
+        resource_id=str(current_user.id),
+        action="update",
+        ip_address=get_client_ip(request),
+        success=True
+    )
+
+    if updated_user:
         return UserResponse(
             id=str(updated_user["_id"]),
             username=updated_user["username"],
@@ -509,8 +491,9 @@ async def update_user_profile(
             is_active=updated_user.get("is_active", True),
             password_updated_at=updated_user.get("password_updated_at")
         )
-    
-    # No changes made
+
+    # This part should ideally not be reached if update_user_profile always returns a user
+    # but as a fallback:
     return UserResponse(
         id=str(current_user.id),
         username=current_user.username,
@@ -529,7 +512,8 @@ async def update_user_profile(
 async def change_password(
     password_data: PasswordChangeRequest,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Change user's password
@@ -540,8 +524,6 @@ async def change_password(
     NIST CSF: PR.AC-1 - Identity and credentials management
     Security: Password verification, strength validation, hashing
     """
-    users_collection = get_users_collection()
-    
     # Verify current password
     if not verify_password(password_data.current_password, current_user.hashed_password):
         log_authentication_attempt(
@@ -565,17 +547,8 @@ async def change_password(
     # Hash new password
     new_hashed_password = hash_password(password_data.new_password)
     
-    # Update password and clear password_needs_update flag
-    users_collection.update_one(
-        {"_id": current_user.id},
-        {
-            "$set": {
-                "hashed_password": new_hashed_password,
-                "password_updated_at": datetime.now(timezone.utc)
-            },
-            "$unset": {"password_needs_update": ""}
-        }
-    )
+    # Update password
+    crud_users.update_user_password(db, current_user.id, new_hashed_password)
     
     # Log successful password change
     log_authentication_attempt(
@@ -613,7 +586,7 @@ async def check_password_strength(password: str):
     "/password-check",
     summary="Check If Password Update Needed"
 )
-async def check_password_requirements(current_user = Depends(get_current_active_user)):
+async def check_password_requirements(current_user = Depends(get_current_active_user), db: Database = Depends(get_database)):
     """
     Check if user's password meets current security requirements
     
@@ -623,8 +596,7 @@ async def check_password_requirements(current_user = Depends(get_current_active_
     NIST CSF: PR.AC-1 - Identity and credentials management
     """
     try:
-        users_collection = get_users_collection()
-        user_data = users_collection.find_one({"_id": current_user.id})
+        user_data = crud_users.get_user_by_id(db, str(current_user.id))
         
         # Handle case where user is not found
         if not user_data:
@@ -643,7 +615,7 @@ async def check_password_requirements(current_user = Depends(get_current_active_
             "message": "Please update your password to at least 12 characters for enhanced security" if needs_update else "Your password meets current security requirements"
         }
     except Exception as e:
-        print(f"Error checking password requirements: {e}")
+        logger.error(f"Error checking password requirements: {e}", exc_info=True)
         return {
             "needs_password_update": False,
             "minimum_length": 12,
@@ -657,7 +629,8 @@ async def check_password_requirements(current_user = Depends(get_current_active_
 )
 async def request_password_reset(
     reset_request: PasswordResetRequest,
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Request a password reset token
@@ -672,13 +645,11 @@ async def request_password_reset(
     
     NIST CSF: PR.AC-1 - Identity and credentials management
     """
-    users_collection = get_users_collection()
-    
     # Sanitize input
     email = sanitize_string_input(reset_request.email)
     
     # Find user by email
-    user = users_collection.find_one({"email": email})
+    user = crud_users.get_user_by_email(db, email)
     
     # Always return success to prevent user enumeration
     if user:
@@ -714,7 +685,8 @@ async def request_password_reset(
 )
 async def reset_password_with_token(
     reset_data: PasswordResetVerify,
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Reset password using a valid reset token
@@ -723,8 +695,6 @@ async def reset_password_with_token(
     
     NIST CSF: PR.AC-1 - Identity and credentials management
     """
-    users_collection = get_users_collection()
-    
     # Decode and verify token
     token_data = decode_access_token(reset_data.token)
     
@@ -751,12 +721,11 @@ async def reset_password_with_token(
             detail="Invalid reset token"
         )
     
+    # Find user by ID from token
     user_id = token_data.get("user_id")
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid reset token"
-        )
+    user = crud_users.get_user_by_id(db, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     
     # Validate new password strength
     if len(reset_data.new_password) < 12:
@@ -769,22 +738,7 @@ async def reset_password_with_token(
     new_hashed_password = hash_password(reset_data.new_password)
     
     # Update password and clear password_needs_update flag
-    result = users_collection.update_one(
-        {"_id": ObjectId(user_id)},
-        {
-            "$set": {
-                "hashed_password": new_hashed_password,
-                "password_updated_at": datetime.now(timezone.utc)
-            },
-            "$unset": {"password_needs_update": ""}
-        }
-    )
-    
-    if result.modified_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
-        )
+    crud_users.update_user_password(db, ObjectId(user_id), new_hashed_password)
     
     # Log successful password reset
     log_security_event(
@@ -807,7 +761,8 @@ async def reset_password_with_token(
 )
 async def reset_password_demo(
     reset_data: PasswordResetDirect,
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     ⚠️ DEMO ONLY - Direct Password Reset (No Token Required)
@@ -847,17 +802,12 @@ async def reset_password_demo(
     - Logs all reset attempts for audit trail
     - Rate limited to prevent abuse
     """
-    users_collection = get_users_collection()
-    
     # Sanitize inputs
     username = sanitize_string_input(reset_data.username.lower(), max_length=50)
     email = sanitize_string_input(reset_data.email.lower(), max_length=100)
     
     # Find user by BOTH username AND email (both must match)
-    user = users_collection.find_one({
-        "username": username,
-        "email": email
-    })
+    user = crud_users.get_user_by_username_and_email(db, username, email)
     
     if not user:
         # Log failed attempt
@@ -884,23 +834,8 @@ async def reset_password_demo(
     # Hash new password
     new_hashed_password = hash_password(reset_data.new_password)
     
-    # Update password and clear password_needs_update flag
-    result = users_collection.update_one(
-        {"_id": user["_id"]},
-        {
-            "$set": {
-                "hashed_password": new_hashed_password,
-                "password_updated_at": datetime.now(timezone.utc)
-            },
-            "$unset": {"password_needs_update": ""}
-        }
-    )
-    
-    if result.modified_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update password. Please try again."
-        )
+    # Update password
+    crud_users.update_user_password(db, user["_id"], new_hashed_password)
     
     # Log successful password reset (DEMO)
     log_security_event(
@@ -920,4 +855,55 @@ async def reset_password_demo(
         "demo_warning": "⚠️ This used a demo-only endpoint that bypasses token security. Never use in production!",
         "meets_requirements": True
     }
+
+
+# ============================================================================
+# PASSWORD CHECK ENDPOINT
+# ============================================================================
+
+@router.get("/password-check")
+async def check_password(
+    current_user: dict = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
+):
+    """
+    Check if user's password meets current security requirements.
+    
+    This endpoint helps prompt users to update weak passwords.
+    """
+    try:
+        user = crud_users.get_user_by_id(db, current_user["id"])
+        
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+        
+        # Check when password was last updated
+        password_updated_at = user.get("password_updated_at")
+        needs_update = False
+        message = "Password meets current requirements"
+        
+        # If password was set before our 12-char requirement (or never updated)
+        if not password_updated_at:
+            # Old password, should be updated
+            needs_update = True
+            message = "We recommend updating your password to meet our enhanced security standards (12+ characters)"
+        
+        return {
+            "needs_password_update": needs_update,
+            "minimum_length": 12,
+            "message": message
+        }
+        
+    except Exception as e:
+        # Log error but don't fail - this is non-critical
+        logger.error(f"Password check failed: {str(e)}")
+        # Return safe defaults
+        return {
+            "needs_password_update": False,
+            "minimum_length": 12,
+            "message": "Unable to check password status"
+        }
 

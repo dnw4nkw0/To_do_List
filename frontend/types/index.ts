@@ -112,13 +112,13 @@ export interface Todo {
   id: string;
   user_id: string;
   title: string;
-  description?: string;
+  description?: string | null;
   completed: boolean;
-  priority: TaskPriority;
+  priority: TaskPriority | null;
   status: TaskStatus;
-  due_date?: string;
+  due_date?: string | null;
   tags: string[];
-  label_ids?: string[]; // Custom label IDs
+  label_ids?: string[] | null; // Custom label IDs
   created_at: string;
   updated_at: string;
 }
@@ -155,14 +155,15 @@ export interface CalendarRange {
  * User task statistics
  */
 export interface UserStats {
-  total: number;
-  completed: number;
-  pending: number;
+  total_tasks: number;
+  completed_tasks: number;
+  pending_tasks: number;
+  total_labels: number;
   completion_rate: number;
-  by_priority: {
+  by_priority?: {
     [key in TaskPriority]: number;
   };
-  by_status: {
+  by_status?: {
     [key in TaskStatus]: number;
   };
   overdue: number;
@@ -390,4 +391,79 @@ export interface LabelUpdate {
   color?: string;
   description?: string;
 }
+
+// ============================================================================
+// TYPE GUARDS & UTILITIES
+// ============================================================================
+
+/**
+ * Type guard to check if value is a valid TaskPriority
+ */
+export function isTaskPriority(value: unknown): value is TaskPriority {
+  return typeof value === 'string' && Object.values(TaskPriority).includes(value as TaskPriority);
+}
+
+/**
+ * Type guard to check if value is a valid TaskStatus
+ */
+export function isTaskStatus(value: unknown): value is TaskStatus {
+  return typeof value === 'string' && Object.values(TaskStatus).includes(value as TaskStatus);
+}
+
+/**
+ * Type guard to check if value is a Todo
+ */
+export function isTodo(value: unknown): value is Todo {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    'title' in value &&
+    'completed' in value
+  );
+}
+
+/**
+ * Type guard to check if value is a Label
+ */
+export function isLabel(value: unknown): value is Label {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    'name' in value &&
+    'color' in value
+  );
+}
+
+/**
+ * Utility type for readonly properties
+ */
+export type ReadonlyTodo = Readonly<Todo>;
+export type ReadonlyLabel = Readonly<Label>;
+
+/**
+ * Utility type for partial updates with never for readonly fields
+ */
+export type TodoUpdateSafe = Omit<TodoUpdate, 'id' | 'user_id' | 'created_at'>;
+export type LabelUpdateSafe = Omit<LabelUpdate, 'id' | 'user_id' | 'created_at'>;
+
+/**
+ * Utility type to extract keys of a specific type
+ */
+export type KeysOfType<T, V> = {
+  [K in keyof T]-?: T[K] extends V ? K : never;
+}[keyof T];
+
+/**
+ * Utility type for non-nullable fields
+ */
+export type NonNullableFields<T> = {
+  [P in keyof T]: NonNullable<T[P]>;
+};
+
+/**
+ * Strict Todo with all fields required (for validation)
+ */
+export type StrictTodo = Required<NonNullableFields<Todo>>;
 

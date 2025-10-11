@@ -75,7 +75,7 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
       setUpdatingTasks(prev => new Set(prev).add(taskId));
       
       const newCompleted = !task.completed;
-      const newStatus = newCompleted ? 'completed' : 'pending';
+      const newStatus = newCompleted ? 'completed' as any : 'pending' as any;
       
       await updateTodo(taskId, {
         completed: newCompleted,
@@ -265,6 +265,26 @@ export default function DayView({ day, onClose, onTaskUpdate }: DayViewProps) {
 
                         {/* Badges */}
                         <div className="flex flex-wrap items-center gap-2 mt-2">
+                          {/* Priority Badge */}
+                          {task.priority && (() => {
+                            const priorityOption = getPriorityOption(task.priority);
+                            if (!priorityOption) return null;
+                            return (
+                              <span 
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border-2"
+                                style={{
+                                  backgroundColor: 'transparent',
+                                  borderColor: priorityOption.color,
+                                  color: priorityOption.color
+                                }}
+                                title={`Priority: ${priorityOption.label}`}
+                              >
+                                <span>{priorityOption.icon}</span>
+                                {priorityOption.label}
+                              </span>
+                            );
+                          })()}
+                          
                           {/* Custom Label Badges */}
                           {taskLabels.length > 0 ? (
                             taskLabels.map((label) => (

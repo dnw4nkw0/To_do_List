@@ -13,6 +13,7 @@ import { getLabels } from '@/lib/api/client';
 import type { Todo, Label } from '@/types';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
+import { PRIORITY_OPTIONS } from '@/lib/constants/priorities';
 
 interface EditTaskModalProps {
   isOpen: boolean;
@@ -21,13 +22,6 @@ interface EditTaskModalProps {
   onTaskDeleted?: () => void;
   task: Todo;
 }
-
-const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', color: '#A855F7' },
-  { value: 'medium', label: 'Medium', color: '#3B82F6' },
-  { value: 'high', label: 'High', color: '#F97316' },
-  { value: 'urgent', label: 'Urgent', color: '#EF4444' }
-];
 
 const STATUS_OPTIONS = [
   { value: 'pending', label: 'Pending', icon: '⏳' },
@@ -153,15 +147,19 @@ export default function EditTaskModal({
 
   const handleDelete = async () => {
     setIsDeleting(true);
+    const taskId = task.id || (task as any)._id;
+    console.log('🗑️ Attempting to delete task:', taskId); // DEBUG
     try {
-      await apiClient.delete(`/api/todos/${task.id || (task as any)._id}`);
+      await apiClient.delete(`/api/todos/${taskId}`);
+      console.log('✅ Task deleted successfully'); // DEBUG
       if (onTaskDeleted) {
         onTaskDeleted();
       }
       onTaskUpdated();
       onClose();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to delete task');
+      console.error('❌ Delete failed:', err); // DEBUG
+      setError(err.response?.data?.detail || err.message || 'Failed to delete task');
     } finally {
       setIsDeleting(false);
       setShowDeleteConfirm(false);
@@ -172,14 +170,18 @@ export default function EditTaskModal({
     <div 
       className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm"
       style={{ background: 'rgba(0, 0, 0, 0.6)' }}
-      onClick={onClose}
+      onClick={(e) => {
+        // Only close if clicking the backdrop itself
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
     >
       <ShineBorder
         className="max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl"
         color="var(--gradient-stellar)"
         borderWidth={2}
         duration={14}
-        onClick={(e: React.MouseEvent) => e.stopPropagation()}
       >
         <div style={{ background: 'var(--card-bg)' }}>
           {/* Header */}
@@ -306,10 +308,11 @@ export default function EditTaskModal({
               </label>
               <div className="grid grid-cols-3 gap-3">
                 {STATUS_OPTIONS.map((status) => (
-                  <RippleButton
+                  <button
                     key={status.value}
+                    type="button"
                     onClick={() => setFormData({ ...formData, status: status.value as any })}
-                    className="px-4 py-3 rounded-lg font-medium transition-all"
+                    className="px-4 py-3 rounded-lg font-medium transition-all hover:scale-105 active:scale-95"
                     style={{
                       border: formData.status === status.value 
                         ? `2px solid var(--accent)`
@@ -322,13 +325,12 @@ export default function EditTaskModal({
                         ? '0 4px 12px rgba(6, 182, 212, 0.3)'
                         : 'none'
                     }}
-                    rippleColor="rgba(6, 182, 212, 0.4)"
                   >
                     <div className="flex items-center justify-center gap-2">
                       <span className="text-lg">{status.icon}</span>
                       <span className="text-sm">{status.label}</span>
                     </div>
-                  </RippleButton>
+                  </button>
                 ))}
               </div>
             </div>
@@ -446,73 +448,87 @@ export default function EditTaskModal({
                 Advanced: Priority Level (Optional)
               </summary>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                {PRIORITY_OPTIONS.map((priority) => (
-                  <RippleButton
-                    key={priority.value}
-                    onClick={() => setFormData({ ...formData, priority: priority.value as any })}
-                    className="px-4 py-2 rounded-lg font-medium transition-all text-sm"
-                    style={{
-                      border: formData.priority === priority.value 
-                        ? `2px solid ${priority.color}`
-                        : `2px solid var(--border)`,
-                      background: formData.priority === priority.value 
-                        ? `${priority.color}15`
-                        : 'var(--card-bg)',
-                      color: 'var(--foreground)',
-                      opacity: 0.7
-                    }}
-                    rippleColor={`${priority.color}60`}
-                  >
-                    {priority.label}
-                  </RippleButton>
-                ))}
+                {PRIORITY_OPTIONS.map((priority) => {
+                  const isSelected = formData.priority === priority.value;
+                  return (
+                    <button
+                      key={priority.value}
+                      type="button"
+                      onClick={() => setFormData({ 
+                        ...formData, 
+                        priority: isSelected ? null : priority.value as any 
+                      })}
+                      className="px-4 py-2 rounded-lg font-medium transition-all text-sm hover:scale-105 active:scale-95"
+                      style={{
+                        border: isSelected 
+                          ? `2px solid ${priority.color}`
+                          : `2px solid var(--border)`,
+                        background: isSelected 
+                          ? `${priority.color}15`
+                          : 'var(--card-bg)',
+                        color: 'var(--foreground)',
+                        opacity: 0.7
+                      }}
+                    >
+                      <div className="flex items-center justify-center gap-1.5">
+                        <span>{priority.icon}</span>
+                        {priority.label}
+                        {isSelected && (
+                          <span className="ml-1 text-xs">✓</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
+              <p className="text-xs mt-2" style={{ color: 'var(--gray-500)' }}>
+                💡 Click a selected priority to unselect it
+              </p>
             </details>
 
             {/* Action Buttons */}
             <div className="flex gap-3 pt-4">
               {/* Delete Button */}
-              <RippleButton
+              <button
+                type="button"
                 onClick={() => setShowDeleteConfirm(true)}
-                className="px-6 py-3 rounded-lg font-semibold flex items-center gap-2 transition-all"
+                className="px-6 py-3 rounded-lg font-semibold flex items-center gap-2 transition-all hover:scale-105 active:scale-95"
                 style={{
                   border: '2px solid var(--error)',
                   background: 'var(--card-bg)',
                   color: 'var(--error)'
                 }}
-                rippleColor="rgba(239, 68, 68, 0.3)"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
                 Delete
-              </RippleButton>
+              </button>
 
               {/* Cancel Button */}
-              <RippleButton
+              <button
+                type="button"
                 onClick={onClose}
-                className="flex-1 px-6 py-3 rounded-lg font-semibold transition-all"
+                className="flex-1 px-6 py-3 rounded-lg font-semibold transition-all hover:scale-105 active:scale-95"
                 style={{
                   border: `2px solid var(--border)`,
                   background: 'var(--card-bg)',
                   color: 'var(--gray-600)'
                 }}
-                rippleColor="rgba(128, 128, 128, 0.3)"
               >
                 Cancel
-              </RippleButton>
+              </button>
 
               {/* Save Button */}
-              <RippleButton
-                onClick={handleSubmit}
+              <button
+                type="submit"
                 disabled={isLoading}
-                className="flex-1 px-6 py-3 rounded-lg font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className="flex-1 px-6 py-3 rounded-lg font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
                 style={{
                   background: 'var(--gradient-stellar)',
                   color: '#FFFFFF',
                   boxShadow: '0 4px 14px rgba(6, 182, 212, 0.5)'
                 }}
-                rippleColor="rgba(255, 255, 255, 0.6)"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -525,7 +541,7 @@ export default function EditTaskModal({
                 ) : (
                   '💾 Save Changes'
                 )}
-              </RippleButton>
+              </button>
             </div>
           </form>
         </div>
@@ -536,19 +552,34 @@ export default function EditTaskModal({
         <div 
           className="fixed inset-0 z-[60] flex items-center justify-center backdrop-blur-sm"
           style={{ background: 'rgba(0, 0, 0, 0.7)' }}
-          onClick={() => setShowDeleteConfirm(false)}
+          onClick={(e) => {
+            console.log('🔴 Delete confirmation backdrop clicked', e.target, e.currentTarget);
+            // Only close if clicking the backdrop itself, not the modal content
+            if (e.target === e.currentTarget) {
+              console.log('✅ Closing delete confirmation (clicked backdrop)');
+              setShowDeleteConfirm(false);
+            } else {
+              console.log('⏸️ Not closing (clicked modal content)');
+            }
+          }}
         >
-          <ShineBorder
-            className="max-w-md w-full mx-4 rounded-xl shadow-2xl"
-            color="#EF4444"
-            borderWidth={2}
-            duration={10}
-            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+          <div
+            onClick={(e) => {
+              console.log('🛑 Modal content clicked - stopping propagation');
+              e.stopPropagation();
+            }}
+            className="max-w-md w-full mx-4"
           >
-            <div 
-              className="p-6"
-              style={{ background: 'var(--card-bg)' }}
+            <ShineBorder
+              className="rounded-xl shadow-2xl"
+              color="#EF4444"
+              borderWidth={2}
+              duration={10}
             >
+              <div 
+                className="p-6"
+                style={{ background: 'var(--card-bg)' }}
+              >
               <div className="text-center">
                 <div 
                   className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center"
@@ -571,29 +602,29 @@ export default function EditTaskModal({
                   Are you sure you want to delete "{task.title}"? This action cannot be undone.
                 </p>
                 <div className="flex gap-3">
-                  <RippleButton
+                  <button
+                    type="button"
                     onClick={() => setShowDeleteConfirm(false)}
                     disabled={isDeleting}
-                    className="flex-1 px-4 py-2 rounded-lg font-semibold transition-all"
+                    className="flex-1 px-4 py-2 rounded-lg font-semibold transition-all hover:scale-105 active:scale-95"
                     style={{
                       border: `2px solid var(--border)`,
                       background: 'var(--card-bg)',
                       color: 'var(--gray-600)'
                     }}
-                    rippleColor="rgba(128, 128, 128, 0.3)"
                   >
                     Cancel
-                  </RippleButton>
-                  <RippleButton
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleDelete}
                     disabled={isDeleting}
-                    className="flex-1 px-4 py-2 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    className="flex-1 px-4 py-2 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
                     style={{
                       background: 'var(--error)',
                       color: '#FFFFFF',
                       boxShadow: '0 4px 12px rgba(239, 68, 68, 0.4)'
                     }}
-                    rippleColor="rgba(255, 255, 255, 0.6)"
                   >
                     {isDeleting ? (
                       <span className="flex items-center justify-center gap-2">
@@ -606,11 +637,12 @@ export default function EditTaskModal({
                     ) : (
                       'Delete'
                     )}
-                  </RippleButton>
+                  </button>
                 </div>
               </div>
-            </div>
-          </ShineBorder>
+              </div>
+            </ShineBorder>
+          </div>
         </div>
       )}
     </div>

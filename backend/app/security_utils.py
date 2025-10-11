@@ -1,264 +1,236 @@
 """
-Security Utilities Module
-=========================
-Provides security functions for input sanitization, error handling, and logging.
+Security Utilities
+==================
+Comprehensive security utilities for input sanitization, validation,
+and security-related operations.
 
-NIST CSF Compliance:
-- PR.DS-5: Data integrity protection
-- DE.AE-3: Event data aggregation
-- RS.AN-1: Notifications from detection systems
+OWASP Top 10 2021 Mitigation:
+- A03:2021 – Injection
+- A01:2021 – Broken Access Control
+- A05:2021 – Security Misconfiguration
+
+NIST CSF:
+- PR.DS-1: Data-at-rest protection
+- PR.DS-2: Data-in-transit protection
+- PR.AC-4: Access permissions management
 """
 
 import re
+import html
+from typing import Optional, Any
+from datetime import datetime
+import secrets
+import string
 import logging
-from typing import Any, Dict, Optional
-from datetime import datetime, timezone
-from bson import ObjectId
 
-# Configure logging
+# Setup logger
 logger = logging.getLogger(__name__)
 
+# ============================================================================
+# VALIDATION PATTERNS
+# ============================================================================
+
+EMAIL_PATTERN = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+USERNAME_PATTERN = re.compile(r'^[a-zA-Z0-9_-]{3,30}$')
 
 # ============================================================================
-# INPUT SANITIZATION (NoSQL Injection Prevention)
+# CORE UTILITY FUNCTIONS
 # ============================================================================
 
-def sanitize_string_input(value: str, max_length: int = 200) -> str:
+def sanitize_string(
+    value: str,
+    max_length: int = 1000,
+    allow_html: bool = False,
+    strip_newlines: bool = False
+) -> str:
     """
-    Sanitize string input to prevent NoSQL injection attacks.
+    Sanitize string input to prevent injection attacks.
     
     Args:
         value: Input string to sanitize
         max_length: Maximum allowed length
+        allow_html: Whether to allow HTML (if False, HTML is escaped)
+        strip_newlines: Whether to remove newline characters
         
     Returns:
-        Sanitized string safe for MongoDB queries
+        Sanitized string
         
     Security:
-    - Removes MongoDB operators ($, {, })
-    - Strips dangerous characters
-    - Enforces length limits
-    - Prevents operator injection
+        - Prevents XSS attacks
+        - Enforces length limits
     """
     if not isinstance(value, str):
-        value = str(value)
+        raise ValueError("Input must be a string")
     
-    # Remove MongoDB operator characters
-    dangerous_chars = {
-        '$': '',      # MongoDB operators
-        '{': '',      # Object notation
-        '}': '',      # Object notation
-        '[': '',      # Array notation
-        ']': '',      # Array notation
-        ';': '',      # Command separator
-        '|': '',      # Pipe operator
-        '&': '',      # AND operator
-        '`': '',      # Command substitution
-        '\\': '',     # Escape character
-    }
-    
-    for char, replacement in dangerous_chars.items():
-        value = value.replace(char, replacement)
-    
-    # Enforce length limit
-    value = value[:max_length]
-    
-    # Strip leading/trailing whitespace
+    # Trim whitespace
     value = value.strip()
+    
+    # Check length
+    if len(value) > max_length:
+        raise ValueError(f"Input too long (max {max_length} characters)")
+    
+    # Remove null bytes
+    value = value.replace('\x00', '')
+    
+    # Strip newlines if requested
+    if strip_newlines:
+        value = value.replace('\n', ' ').replace('\r', ' ')
+    
+    # Escape HTML if not allowed
+    if not allow_html:
+        value = html.escape(value)
     
     return value
 
 
-def sanitize_object_id(value: Any) -> Optional[str]:
-    """
-    Validate and sanitize ObjectId to prevent injection.
-    
-    Args:
-        value: Potential ObjectId value
-        
-    Returns:
-        Valid ObjectId string or None
-        
-    Security:
-    - Ensures valid ObjectId format (24 hex characters)
-    - Prevents operator injection via ID manipulation
-    """
-    if not value:
-        return None
-    
-    # Convert to string
-    value = str(value)
-    
-    # ObjectId must be exactly 24 hex characters
-    if not re.match(r'^[0-9a-fA-F]{24}$', value):
-        logger.warning(f"Invalid ObjectId format attempted: {value[:10]}...")
-        return None
-    
-    # Verify it's a valid ObjectId
-    try:
-        ObjectId(value)
-        return value
-    except Exception:
-        logger.warning(f"Failed to create ObjectId from: {value[:10]}...")
-        return None
+def validate_email(email: str) -> bool:
+    """Validate email format."""
+    if not email or not isinstance(email, str) or len(email) > 254:
+        return False
+    return bool(EMAIL_PATTERN.match(email))
 
 
-def sanitize_query_dict(query_dict: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Sanitize a query dictionary for safe MongoDB operations.
-    
-    Args:
-        query_dict: Dictionary containing query parameters
-        
-    Returns:
-        Sanitized dictionary safe for MongoDB
-        
-    Security:
-    - Recursively sanitizes all string values
-    - Validates ObjectIds
-    - Removes operator injection attempts
-    """
-    sanitized = {}
-    
-    for key, value in query_dict.items():
-        # Sanitize key names (prevent operator injection)
-        if key.startswith('$'):
-            logger.warning(f"Attempted MongoDB operator in key: {key}")
-            continue
-        
-        # Sanitize values based on type
-        if isinstance(value, str):
-            sanitized[key] = sanitize_string_input(value)
-        elif isinstance(value, dict):
-            sanitized[key] = sanitize_query_dict(value)
-        elif isinstance(value, list):
-            sanitized[key] = [
-                sanitize_string_input(v) if isinstance(v, str) else v 
-                for v in value
-            ]
-        else:
-            sanitized[key] = value
-    
-    return sanitized
+def validate_username(username: str) -> bool:
+    """Validate username format."""
+    if not username or not isinstance(username, str):
+        return False
+    return bool(USERNAME_PATTERN.match(username))
+
+
+def validate_object_id(object_id: str) -> bool:
+    """Validate MongoDB ObjectId format (24 hex characters)."""
+    if not object_id or not isinstance(object_id, str):
+        return False
+    return bool(re.match(r'^[a-f0-9]{24}$', object_id, re.IGNORECASE))
 
 
 # ============================================================================
-# ERROR MESSAGE SANITIZATION
+# CONVENIENCE FUNCTIONS
 # ============================================================================
 
-def sanitize_error_message(error: Exception, show_details: bool = False) -> str:
+def sanitize_input(value: str, max_length: int = 1000) -> str:
+    """Quick sanitization for general string input."""
+    return sanitize_string(value, max_length=max_length)
+
+
+def validate_and_sanitize_email(email: str) -> Optional[str]:
+    """Validate and sanitize email address."""
+    if not validate_email(email):
+        return None
+    return sanitize_string(email, max_length=254, strip_newlines=True)
+
+
+def validate_and_sanitize_username(username: str) -> Optional[str]:
+    """Validate and sanitize username."""
+    if not validate_username(username):
+        return None
+    return sanitize_string(username, max_length=30, strip_newlines=True)
+
+
+def sanitize_string_input(value: str, max_length: int = 1000) -> str:
+    """Legacy function name for backward compatibility."""
+    return sanitize_input(value, max_length)
+
+
+def sanitize_object_id(object_id: str) -> str:
+    """Sanitize and validate MongoDB ObjectId."""
+    if not validate_object_id(object_id):
+        raise ValueError("Invalid ObjectId format")
+    return object_id.strip().lower()
+
+
+def sanitize_error_message(message: str, expose_details: bool = False) -> str:
     """
     Sanitize error messages to prevent information disclosure.
     
     Args:
-        error: Exception to sanitize
-        show_details: If True (development), show more details
+        message: Error message to sanitize
+        expose_details: Whether to expose full details (dev mode only)
         
     Returns:
-        Safe error message for client display
-        
-    Security:
-    - Removes stack traces
-    - Hides database details
-    - Prevents path disclosure
-    - Masks internal structure
+        Sanitized error message
     """
-    error_str = str(error)
+    if not expose_details:
+        # Generic error messages for production
+        generic_messages = {
+            "database": "A database error occurred",
+            "authentication": "Authentication failed",
+            "authorization": "Access denied",
+            "validation": "Invalid input provided",
+            "not_found": "Resource not found",
+            "internal": "An internal error occurred"
+        }
+        
+        # Check if message contains sensitive keywords
+        message_lower = message.lower()
+        for keyword, generic_msg in generic_messages.items():
+            if keyword in message_lower:
+                return generic_msg
+        
+        return "An error occurred"
     
-    # In production, return generic messages
-    if not show_details:
-        # Map specific errors to generic messages
-        if "duplicate key" in error_str.lower():
-            return "A record with this information already exists"
-        elif "validation" in error_str.lower():
-            return "Invalid input provided"
-        elif "not found" in error_str.lower():
-            return "Resource not found"
-        elif "permission" in error_str.lower() or "unauthorized" in error_str.lower():
-            return "Permission denied"
-        elif "connection" in error_str.lower():
-            return "Service temporarily unavailable"
-        else:
-            return "An error occurred while processing your request"
-    
-    # In development, show sanitized details
-    # Remove sensitive patterns
-    patterns_to_remove = [
-        (r'/[\w/]+/[\w/]+\.py', '<file>'),  # File paths
-        (r'line \d+', 'line XXX'),           # Line numbers
-        (r'0x[0-9a-fA-F]+', '0xXXXX'),      # Memory addresses
-        (r'mongodb://.*@', 'mongodb://***@'), # Connection strings
-        (r'password["\']?\s*[:=]\s*["\']?[\w]+', 'password=***'),  # Passwords
-    ]
-    
-    sanitized = error_str
-    for pattern, replacement in patterns_to_remove:
-        sanitized = re.sub(pattern, replacement, sanitized, flags=re.IGNORECASE)
-    
-    return sanitized[:200]  # Limit length
+    # In development, sanitize but preserve details
+    return sanitize_string(message, max_length=500)
 
-
-# ============================================================================
-# AUDIT LOGGING
-# ============================================================================
 
 def log_security_event(
     event_type: str,
+    details: Optional[str] = None,
+    severity: str = "WARNING",
     user_id: Optional[str] = None,
-    username: Optional[str] = None,
-    resource_type: Optional[str] = None,
-    resource_id: Optional[str] = None,
-    action: Optional[str] = None,
-    status: str = "success",
+    username: Optional[str] = None,  # Added for backward compatibility
     ip_address: Optional[str] = None,
-    details: Optional[Dict[str, Any]] = None
+    status: Optional[str] = None,  # Added for backward compatibility
+    **kwargs  # Catch any additional params
 ) -> None:
     """
-    Log security-relevant events for audit trails.
+    Log security-related events for monitoring and compliance.
     
     Args:
-        event_type: Type of security event (login, logout, access, etc.)
-        user_id: ID of user involved
-        username: Username involved
-        resource_type: Type of resource accessed (todo, user, etc.)
-        resource_id: ID of resource accessed
-        action: Action performed (create, read, update, delete)
-        status: Result status (success, failure, denied)
-        ip_address: Client IP address
-        details: Additional event details
+        event_type: Type of security event (e.g., "failed_login", "rate_limit")
+        details: Event details (can be string or dict)
+        severity: Log severity (INFO, WARNING, ERROR, CRITICAL)
+        user_id: Associated user ID
+        username: Associated username
+        ip_address: Source IP address
+        status: Event status (success/failure)
+        **kwargs: Additional event data
         
-    Security:
-    - Creates audit trail for compliance
-    - Enables security monitoring
-    - Supports forensic analysis
-    - NIST CSF: DE.AE-3, DE.CM-7
+    NIST CSF: DE.CM-1 - Network monitoring
+    OWASP: A09:2021 - Security Logging and Monitoring Failures
     """
-    log_entry = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "event_type": event_type,
-        "status": status,
-    }
+    import logging
+    import json
+    logger = logging.getLogger("security")
     
-    if user_id:
-        log_entry["user_id"] = user_id
-    if username:
-        log_entry["username"] = username
-    if resource_type:
-        log_entry["resource_type"] = resource_type
-    if resource_id:
-        log_entry["resource_id"] = resource_id
-    if action:
-        log_entry["action"] = action
-    if ip_address:
-        log_entry["ip_address"] = ip_address
+    # Build log message
+    log_message = f"[SECURITY] {event_type}"
+    
+    if status:
+        log_message += f" ({status})"
+    
     if details:
-        log_entry["details"] = details
+        if isinstance(details, dict):
+            log_message += f": {json.dumps(details)}"
+        else:
+            log_message += f": {details}"
     
-    # Log with appropriate level based on event type and status
-    if status == "failure" or event_type in ["authentication_failed", "authorization_denied", "suspicious_activity"]:
-        logger.warning(f"SECURITY_EVENT: {event_type}", extra=log_entry)
-    else:
-        logger.info(f"SECURITY_EVENT: {event_type}", extra=log_entry)
+    # Add contextual information
+    if user_id:
+        log_message += f" | UserID: {user_id}"
+    if username:
+        log_message += f" | Username: {username}"
+    if ip_address:
+        log_message += f" | IP: {ip_address}"
+    
+    # Add any extra kwargs
+    if kwargs:
+        extra_data = {k: v for k, v in kwargs.items() if k not in ['event_type', 'details', 'severity', 'user_id', 'username', 'ip_address', 'status']}
+        if extra_data:
+            log_message += f" | Extra: {json.dumps(extra_data)}"
+    
+    log_func = getattr(logger, severity.lower(), logger.warning)
+    log_func(log_message)
 
 
 def log_authentication_attempt(
@@ -268,123 +240,54 @@ def log_authentication_attempt(
     reason: Optional[str] = None
 ) -> None:
     """
-    Log authentication attempts (success and failure).
+    Log authentication attempts for security monitoring.
     
     Args:
         username: Username attempting authentication
         success: Whether authentication succeeded
-        ip_address: Client IP address
-        reason: Failure reason if applicable
+        ip_address: Source IP address
+        reason: Failure reason (if applicable)
+        
+    NIST CSF: DE.CM-1 - Network monitoring
+    OWASP: A09:2021 - Security Logging and Monitoring Failures
     """
-    log_security_event(
-        event_type="authentication_attempt",
-        username=username,
-        status="success" if success else "failure",
-        ip_address=ip_address,
-        details={"reason": reason} if reason else None
-    )
-
-
-def log_authorization_check(
-    user_id: str,
-    resource_type: str,
-    resource_id: str,
-    action: str,
-    granted: bool,
-    ip_address: Optional[str] = None
-) -> None:
-    """
-    Log authorization checks for resource access.
+    event_type = "login_success" if success else "login_failure"
+    details = f"User '{username}' authentication {'succeeded' if success else 'failed'}"
+    if reason and not success:
+        details += f": {reason}"
     
-    Args:
-        user_id: User attempting access
-        resource_type: Type of resource
-        resource_id: ID of resource
-        action: Action being attempted
-        granted: Whether access was granted
-        ip_address: Client IP address
-    """
-    log_security_event(
-        event_type="authorization_check",
-        user_id=user_id,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        action=action,
-        status="granted" if granted else "denied",
-        ip_address=ip_address
-    )
+    severity = "INFO" if success else "WARNING"
+    log_security_event(event_type, details, severity, user_id=username, ip_address=ip_address)
 
 
 def log_data_access(
     user_id: str,
     resource_type: str,
-    action: str,
     resource_id: Optional[str] = None,
-    count: Optional[int] = None,
+    action: str = "read",
     ip_address: Optional[str] = None
 ) -> None:
     """
-    Log data access events.
+    Log data access events for audit trails.
     
     Args:
-        user_id: User accessing data
-        resource_type: Type of resource accessed
+        user_id: User accessing the data
+        resource_type: Type of resource (e.g., "task", "label", "user")
+        resource_id: Specific resource ID
         action: Action performed (read, create, update, delete)
-        resource_id: Specific resource ID if applicable
-        count: Number of records accessed
-        ip_address: Client IP address
+        ip_address: Source IP address
+        
+    NIST CSF: PR.AC-4 - Access permissions management
+    OWASP: A09:2021 - Security Logging and Monitoring Failures
     """
-    details = {}
-    if count is not None:
-        details["count"] = count
+    details = f"{action.upper()} {resource_type}"
+    if resource_id:
+        details += f" ({resource_id})"
     
-    log_security_event(
-        event_type="data_access",
-        user_id=user_id,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        action=action,
-        status="success",
-        ip_address=ip_address,
-        details=details if details else None
-    )
+    log_security_event("data_access", details, "INFO", user_id=user_id, ip_address=ip_address)
 
 
-def log_suspicious_activity(
-    user_id: Optional[str],
-    activity_type: str,
-    description: str,
-    ip_address: Optional[str] = None,
-    details: Optional[Dict[str, Any]] = None
-) -> None:
-    """
-    Log suspicious activity for security monitoring.
-    
-    Args:
-        user_id: User ID if known
-        activity_type: Type of suspicious activity
-        description: Description of the activity
-        ip_address: Client IP address
-        details: Additional details
-    """
-    log_entry_details = {"description": description}
-    if details:
-        log_entry_details.update(details)
-    
-    log_security_event(
-        event_type="suspicious_activity",
-        user_id=user_id,
-        status="alert",
-        ip_address=ip_address,
-        details=log_entry_details
-    )
-
-
-# ============================================================================
-# REQUEST CONTEXT UTILITIES
-# ============================================================================
-
-def get_client_ip(request) -> str:
+def get_client_ip(request: Any) -> str:
     """
     Extract client IP address from request, considering proxies.
     
@@ -393,18 +296,55 @@ def get_client_ip(request) -> str:
         
     Returns:
         Client IP address
+        
+    Security Note:
+        - Checks X-Forwarded-For header for proxied requests
+        - Falls back to direct client IP
+        - Validates IP format
     """
-    # Check for forwarded IP (behind proxy)
-    forwarded_for = request.headers.get("x-forwarded-for")
+    # Check X-Forwarded-For header (common in proxy scenarios)
+    forwarded_for = request.headers.get("X-Forwarded-For")
     if forwarded_for:
-        # Take first IP in chain
-        return forwarded_for.split(",")[0].strip()
+        # Take the first IP (original client)
+        ip = forwarded_for.split(',')[0].strip()
+        return ip
     
-    # Check real IP header
-    real_ip = request.headers.get("x-real-ip")
+    # Check X-Real-IP header (common in nginx reverse proxy)
+    real_ip = request.headers.get("X-Real-IP")
     if real_ip:
-        return real_ip
+        return real_ip.strip()
     
-    # Fallback to direct client
-    return request.client.host if request.client else "unknown"
+    # Fall back to direct client IP
+    if request.client:
+        return request.client.host
+    
+    return "unknown"
 
+
+def log_authorization_check(
+    user_id: str,
+    resource_type: str,
+    resource_id: str,
+    action: str,
+    allowed: bool,
+    ip_address: Optional[str] = None
+) -> None:
+    """
+    Log authorization checks for security auditing.
+    
+    Args:
+        user_id: User attempting access
+        resource_type: Type of resource being accessed
+        resource_id: Specific resource ID
+        action: Action being attempted
+        allowed: Whether access was granted
+        ip_address: Source IP address
+        
+    NIST CSF: PR.AC-4 - Access permissions management
+    OWASP: A01:2021 - Broken Access Control
+    """
+    event_type = "authorization_granted" if allowed else "authorization_denied"
+    details = f"User '{user_id}' {'granted' if allowed else 'denied'} {action} access to {resource_type} ({resource_id})"
+    
+    severity = "INFO" if allowed else "WARNING"
+    log_security_event(event_type, details, severity, user_id=user_id, ip_address=ip_address)

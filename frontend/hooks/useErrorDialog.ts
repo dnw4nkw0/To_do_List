@@ -3,21 +3,13 @@
  * ===================
  * Custom hook for displaying user-friendly error dialogs throughout the app.
  * 
- * Usage:
- * ```typescript
+ * @example
  * const { showError, ErrorDialogComponent } = useErrorDialog();
  * 
  * // Show error
  * showError(error, onRetry);
  * 
- * // Render component
- * return (
- *   <>
- *     {/* your component */}
- *     {ErrorDialogComponent}
- *   </>
- * );
- * ```
+ * // Render the ErrorDialogComponent in your JSX
  */
 
 'use client';
@@ -56,13 +48,11 @@ export function useErrorDialog() {
   /**
    * Error dialog component to render
    */
-  const ErrorDialogComponent = (
-    <ErrorDialog
-      error={error}
-      onClose={closeError}
-      onRetry={retryCallback || undefined}
-    />
-  );
+  const ErrorDialogComponent = React.createElement(ErrorDialog, {
+    error,
+    onClose: closeError,
+    onRetry: retryCallback || undefined,
+  });
 
   return {
     showError,

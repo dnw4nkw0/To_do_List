@@ -13,6 +13,7 @@ import { getLabels } from '@/lib/api/client';
 import type { Label } from '@/types';
 import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
+import { PRIORITY_OPTIONS } from '@/lib/constants/priorities';
 
 interface AddTaskModalProps {
   isOpen: boolean;
@@ -20,13 +21,6 @@ interface AddTaskModalProps {
   onTaskCreated: () => void;
   defaultDueDate?: string;
 }
-
-const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', color: '#A855F7' },
-  { value: 'medium', label: 'Medium', color: '#3B82F6' },
-  { value: 'high', label: 'High', color: '#F97316' },
-  { value: 'urgent', label: 'Urgent', color: '#EF4444' }
-];
 
 const COLOR_OPTIONS = [
   { name: 'Red', value: '#EF4444' },
@@ -43,7 +37,7 @@ export default function AddTaskModal({ isOpen, onClose, onTaskCreated, defaultDu
   const [formData, setFormData] = useState({
     title: '',
     description: '',
-    priority: 'medium',
+    priority: 'medium' as string | null,
     due_date: defaultDueDate || '',
     color: '#3B82F6'
   });
@@ -372,28 +366,43 @@ export default function AddTaskModal({ isOpen, onClose, onTaskCreated, defaultDu
                 Advanced: Priority Level (Optional)
               </summary>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                {PRIORITY_OPTIONS.map((priority) => (
-                  <RippleButton
-                    key={priority.value}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, priority: priority.value })}
-                    className="px-4 py-2 rounded-lg font-medium transition-all text-sm"
-                    style={{
-                      border: formData.priority === priority.value 
-                        ? `2px solid ${priority.color}`
-                        : `2px solid var(--border)`,
-                      background: formData.priority === priority.value 
-                        ? `${priority.color}15`
-                        : 'var(--card-bg)',
-                      color: 'var(--foreground)',
-                      opacity: 0.7
-                    }}
-                    rippleColor={`${priority.color}60`}
-                  >
-                    {priority.label}
-                  </RippleButton>
-                ))}
+                {PRIORITY_OPTIONS.map((priority) => {
+                  const isSelected = formData.priority === priority.value;
+                  return (
+                    <RippleButton
+                      key={priority.value}
+                      type="button"
+                      onClick={() => setFormData({ 
+                        ...formData, 
+                        priority: isSelected ? null : priority.value 
+                      })}
+                      className="px-4 py-2 rounded-lg font-medium transition-all text-sm"
+                      style={{
+                        border: isSelected 
+                          ? `2px solid ${priority.color}`
+                          : `2px solid var(--border)`,
+                        background: isSelected 
+                          ? `${priority.color}15`
+                          : 'var(--card-bg)',
+                        color: 'var(--foreground)',
+                        opacity: 0.7
+                      }}
+                      rippleColor={`${priority.color}60`}
+                    >
+                      <div className="flex items-center justify-center gap-1.5">
+                        <span>{priority.icon}</span>
+                        {priority.label}
+                        {isSelected && (
+                          <span className="ml-1 text-xs">✓</span>
+                        )}
+                      </div>
+                    </RippleButton>
+                  );
+                })}
               </div>
+              <p className="text-xs mt-2" style={{ color: 'var(--gray-500)' }}>
+                💡 Click a selected priority to unselect it
+              </p>
             </details>
 
             {/* Buttons */}

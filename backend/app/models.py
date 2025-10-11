@@ -8,7 +8,7 @@ the application.
 NIST CSF Compliance: Implements data validation (PR.DS-1, PR.DS-2)
 """
 
-from pydantic import BaseModel, Field, EmailStr, validator
+from pydantic import BaseModel, Field, EmailStr, field_validator
 from typing import Optional, List
 from datetime import datetime, date
 from enum import Enum
@@ -164,9 +164,9 @@ class TodoBase(BaseModel):
         default=[],
         description="List of custom label IDs for categorization"
     )
-    priority: TaskPriority = Field(
+    priority: Optional[TaskPriority] = Field(
         default=TaskPriority.MEDIUM,
-        description="Legacy priority level (for backward compatibility)"
+        description="Legacy priority level (for backward compatibility, can be null)"
     )
     status: TaskStatus = Field(
         default=TaskStatus.PENDING,
@@ -271,7 +271,7 @@ class UserBase(BaseModel):
         description="Full name of the user"
     )
     
-    @validator('username')
+    @field_validator('username')
     def username_alphanumeric(cls, v):
         """
         Validate that username contains only alphanumeric characters and underscores
@@ -294,11 +294,11 @@ class UserCreate(UserBase):
     """
     password: str = Field(
         ..., 
-        min_length=8,
+        min_length=12,
         description="User password (will be hashed)"
     )
     
-    @validator('password')
+    @field_validator('password')
     def password_strength(cls, v):
         """
         Validate password strength
@@ -310,8 +310,8 @@ class UserCreate(UserBase):
         
         NIST CSF Compliance: Strong password requirements (PR.AC-1)
         """
-        if len(v) < 8:
-            raise ValueError('Password must be at least 8 characters long')
+        if len(v) < 12:
+            raise ValueError('Password must be at least 12 characters long')
         if not any(char.isupper() for char in v):
             raise ValueError('Password must contain at least one uppercase letter')
         if not any(char.islower() for char in v):

@@ -23,10 +23,11 @@ import RippleButton from '@/components/magicui/ripple-button';
 import ShineBorder from '@/components/magicui/shine-border';
 import Terminal from '@/components/magicui/terminal';
 import Highlighter from '@/components/magicui/highlighter';
-import type { CalendarDay, UserStats, Todo, Label } from '@/types';
-import { getUserStats, getLabels, checkPasswordRequirements } from '@/lib/api/client';
+import type { CalendarDay, Todo, Label } from '@/types';
 import apiClient from '@/lib/api/client';
 import { searchTasks, getSearchStats } from '@/lib/utils/search';
+import { useUserStats, useTasks, useLabels, usePasswordStatus } from '@/hooks';
+import { getPriorityOption } from '@/lib/constants/priorities';
 
 type ViewMode = 'calendar' | 'list';
 type StatusFilter = 'all' | 'completed' | 'pending' | null;
@@ -37,117 +38,19 @@ function DashboardPage() {
   const [showAddTask, setShowAddTask] = useState(false);
   const [showLabelManager, setShowLabelManager] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [showWeakPasswordPrompt, setShowWeakPasswordPrompt] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
-  const [stats, setStats] = useState<UserStats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [allTasks, setAllTasks] = useState<Todo[]>([]);
-  const [tasksLoading, setTasksLoading] = useState(false);
   const [editingTask, setEditingTask] = useState<Todo | null>(null);
-  const [labels, setLabels] = useState<Label[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(null);
   
   const { user, logout } = useAuth();
 
-  // ========== API CALLS ==========
-
-  /**
-   * Fetch user statistics
-   * Memoized with useCallback to prevent recreation on every render
-   */
-  const fetchStats = useCallback(async () => {
-    try {
-      setStatsLoading(true);
-      const data = await getUserStats();
-      setStats(data);
-    } catch (error: any) {
-      if (process.env.NODE_ENV === 'development') {
-        console.error('Failed to fetch stats:', error.message);
-      }
-      // Silently fail - stats are non-critical
-    } finally {
-      setStatsLoading(false);
-    }
-  }, []);
-
-  /**
-   * Fetch all tasks for the to-do list below calendar
-   * Memoized with useCallback to prevent recreation on every render
-   */
-  const fetchAllTasks = useCallback(async () => {
-    try {
-      setTasksLoading(true);
-      const response = await apiClient.get('/api/todos');
-      setAllTasks(response.data);
-    } catch (error: any) {
-      if (process.env.NODE_ENV === 'development') {
-        console.error('Failed to fetch tasks:', error.message);
-      }
-      // Silently fail - will show empty state
-    } finally {
-      setTasksLoading(false);
-    }
-  }, []);
-
-  /**
-   * Fetch labels
-   */
-  const fetchLabels = useCallback(async () => {
-    try {
-      const data = await getLabels();
-      setLabels(data);
-    } catch (error: any) {
-      // Silently handle label loading failure
-      if (process.env.NODE_ENV === 'development') {
-        console.log('Label loading failed (non-critical):', error.message);
-      }
-    }
-  }, []);
-
-  /**
-   * Check if password needs update
-   */
-  const checkPasswordStatus = useCallback(async () => {
-    try {
-      const result = await checkPasswordRequirements();
-      setShowWeakPasswordPrompt(result.needs_password_update);
-    } catch (error: any) {
-      // Silently handle check failure
-      if (process.env.NODE_ENV === 'development') {
-        console.log('Password check failed (non-critical):', error.message);
-      }
-    }
-  }, []);
-
-  // ========== EFFECTS ==========
-
-  /**
-   * Fetch user statistics on mount and when tasks change
-   * Optimized to reduce unnecessary API calls
-   */
-  useEffect(() => {
-    fetchStats();
-  }, [refreshKey, fetchStats]);
-
-  /**
-   * Fetch tasks only when in calendar view
-   * Prevents unnecessary fetches in list view
-   */
-  useEffect(() => {
-    if (viewMode === 'calendar') {
-      fetchAllTasks();
-      fetchLabels();
-    }
-  }, [refreshKey, viewMode, fetchAllTasks, fetchLabels]);
-
-  /**
-   * Check password requirements on mount
-   */
-  useEffect(() => {
-    checkPasswordStatus();
-  }, [checkPasswordStatus]);
+  // ========== CUSTOM HOOKS ==========
+  const { stats, statsLoading } = useUserStats(refreshKey);
+  const { allTasks, tasksLoading } = useTasks(refreshKey, viewMode);
+  const { labels } = useLabels(refreshKey, viewMode);
+  const { showWeakPasswordPrompt, setShowWeakPasswordPrompt } = usePasswordStatus();
 
   // ========== HANDLERS ==========
 
@@ -339,6 +242,26 @@ function DashboardPage() {
                 {task.due_date}
               </span>
             )}
+            
+            {/* Priority Badge */}
+            {task.priority && (() => {
+              const priorityOption = getPriorityOption(task.priority);
+              if (!priorityOption) return null;
+              return (
+                <span 
+                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium shadow-sm border-2"
+                  style={{
+                    backgroundColor: 'transparent',
+                    borderColor: priorityOption.color,
+                    color: priorityOption.color
+                  }}
+                  title={`Priority: ${priorityOption.label}`}
+                >
+                  <span>{priorityOption.icon}</span>
+                  {priorityOption.label}
+                </span>
+              );
+            })()}
             
             {/* Label Badges */}
             {task.label_ids && task.label_ids.length > 0 && (
@@ -547,7 +470,7 @@ Happy organizing! 📝✨`}
                       {statsLoading ? (
                         <span className="animate-pulse">...</span>
                       ) : (
-                        stats?.total ?? 0
+                        stats?.total_tasks ?? 0
                       )}
                     </p>
                   </div>
@@ -580,7 +503,7 @@ Happy organizing! 📝✨`}
                       {statsLoading ? (
                         <span className="animate-pulse">...</span>
                       ) : (
-                        stats?.completed ?? 0
+                        stats?.completed_tasks ?? 0
                       )}
                     </p>
                   </div>
@@ -613,7 +536,7 @@ Happy organizing! 📝✨`}
                       {statsLoading ? (
                         <span className="animate-pulse">...</span>
                       ) : (
-                        stats?.pending ?? 0
+                        stats?.pending_tasks ?? 0
                       )}
                     </p>
                   </div>

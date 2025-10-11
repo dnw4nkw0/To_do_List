@@ -7,16 +7,18 @@ Handles all label-related endpoints including:
 - Task count tracking per label
 """
 
+import logging
 from fastapi import APIRouter, HTTPException, status, Depends, Request
 from datetime import datetime, timezone
 from bson import ObjectId
 from typing import List
 
 # Import database functions
-from app.database import (
-    get_labels_collection,
-    get_todos_collection
-)
+from app.database import get_database
+from pymongo.database import Database
+
+# Import CRUD operations
+from app.crud import labels as crud_labels
 
 # Import models
 from app.models import (
@@ -43,6 +45,9 @@ from app.security_utils import (
 
 router = APIRouter(prefix="/api/labels", tags=["Labels"])
 
+# Configure logger
+logger = logging.getLogger(__name__)
+
 
 # ============================================================================
 # LABEL ENDPOINTS
@@ -57,7 +62,8 @@ router = APIRouter(prefix="/api/labels", tags=["Labels"])
 async def create_label(
     label: LabelCreate,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Create a new custom label for task categorization
@@ -72,50 +78,34 @@ async def create_label(
     client_ip = get_client_ip(request) if request else None
     
     try:
-        labels_collection = get_labels_collection()
-        
         # Sanitize inputs
-        label_name = sanitize_string_input(label.name, max_length=50)
-        label_color = sanitize_string_input(label.color, max_length=7)
-        label_description = sanitize_string_input(label.description, max_length=200) if label.description else None
-        
+        label.name = sanitize_string_input(label.name, max_length=50)
+        label.color = sanitize_string_input(label.color, max_length=7)
+        if label.description:
+            label.description = sanitize_string_input(label.description, max_length=200)
+
         # Check if label name already exists for this user
-        existing_label = labels_collection.find_one({
-            "user_id": str(current_user.id),
-            "name": label_name.lower()
-        })
+        existing_label = crud_labels.get_label_by_name(db, str(current_user.id), label.name)
         
         if existing_label:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Label '{label_name}' already exists"
+                detail=f"Label '{label.name}' already exists"
             )
         
-        # Create label document
-        label_doc = {
-            "user_id": str(current_user.id),
-            "name": label_name,
-            "color": label_color,
-            "description": label_description,
-            "created_at": datetime.now(timezone.utc),
-            "updated_at": datetime.now(timezone.utc)
-        }
-        
-        # Insert into database
-        result = labels_collection.insert_one(label_doc)
+        label_doc = crud_labels.create_label(db, label, str(current_user.id))
         
         # Log label creation
         log_data_access(
             user_id=str(current_user.id),
             resource_type="label",
             action="create",
-            resource_id=str(result.inserted_id),
+            resource_id=str(label_doc["_id"]),
             ip_address=client_ip
         )
         
         # Return response
-        label_doc["id"] = str(result.inserted_id)
-        del label_doc["_id"]
+        label_doc["id"] = str(label_doc["_id"])
         label_doc["task_count"] = 0
         
         return LabelResponse(**label_doc)
@@ -132,7 +122,7 @@ async def create_label(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
+            detail=sanitize_error_message(str(e), expose_details=False)
         )
 
 
@@ -142,7 +132,8 @@ async def create_label(
     summary="Get All Labels"
 )
 async def get_labels_endpoint(
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
 ):
     """
     Get all labels for the current user
@@ -151,25 +142,15 @@ async def get_labels_endpoint(
     tasks are using each label.
     """
     try:
-        labels_collection = get_labels_collection()
-        todos_collection = get_todos_collection()
-        
-        # Get all labels for user
-        labels = list(labels_collection.find({
-            "user_id": str(current_user.id)
-        }).sort("created_at", -1))
+        labels = crud_labels.get_labels_by_user(db, str(current_user.id))
         
         # Add task counts for each label
         result = []
         for label in labels:
             label["id"] = str(label["_id"])
-            del label["_id"]
             
             # Count tasks using this label
-            task_count = todos_collection.count_documents({
-                "user_id": str(current_user.id),
-                "label_ids": label["id"]
-            })
+            task_count = crud_labels.count_tasks_with_label(db, str(current_user.id), label["id"])
             label["task_count"] = task_count
             
             result.append(LabelResponse(**label))
@@ -177,7 +158,7 @@ async def get_labels_endpoint(
         return result
         
     except Exception as e:
-        print(f"Error getting labels: {e}")
+        logger.error(f"Error getting labels: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error retrieving labels: {str(e)}"
@@ -191,28 +172,14 @@ async def get_labels_endpoint(
 )
 async def get_label(
     label_id: str,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
 ):
     """
     Get a specific label by ID
     """
     try:
-        labels_collection = get_labels_collection()
-        todos_collection = get_todos_collection()
-        
-        # Sanitize and validate label_id
-        label_id_sanitized = sanitize_object_id(label_id)
-        
-        try:
-            object_id = ObjectId(label_id_sanitized)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid label ID format"
-            )
-        
-        # Find label
-        label = labels_collection.find_one({"_id": object_id})
+        label = crud_labels.get_label_by_id(db, label_id)
         
         if not label:
             raise HTTPException(
@@ -221,20 +188,12 @@ async def get_label(
             )
         
         # Verify ownership
-        if label["user_id"] != str(current_user.id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied"
-            )
+        require_resource_ownership(label["user_id"], current_user)
         
         # Add task count
         label["id"] = str(label["_id"])
-        del label["_id"]
         
-        task_count = todos_collection.count_documents({
-            "user_id": str(current_user.id),
-            "label_ids": label["id"]
-        })
+        task_count = crud_labels.count_tasks_with_label(db, str(current_user.id), label["id"])
         label["task_count"] = task_count
         
         return LabelResponse(**label)
@@ -242,7 +201,7 @@ async def get_label(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error getting label: {e}")
+        logger.error(f"Error getting label: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error retrieving label: {str(e)}"
@@ -258,7 +217,8 @@ async def update_label(
     label_id: str,
     label_update: LabelUpdate,
     current_user = Depends(get_current_active_user),
-    request: Request = None
+    request: Request = None,
+    db: Database = Depends(get_database)
 ):
     """
     Update an existing label
@@ -268,153 +228,7 @@ async def update_label(
     client_ip = get_client_ip(request) if request else None
     
     try:
-        labels_collection = get_labels_collection()
-        
-        # Sanitize and validate label_id
-        label_id_sanitized = sanitize_object_id(label_id)
-        
-        try:
-            object_id = ObjectId(label_id_sanitized)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid label ID format"
-            )
-        
-        # Find existing label
-        existing_label = labels_collection.find_one({"_id": object_id})
-        
-        if not existing_label:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Label with id {label_id} not found"
-            )
-        
-        # Verify ownership
-        if existing_label["user_id"] != str(current_user.id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied"
-            )
-        
-        # Build update data
-        update_data = {}
-        for k, v in label_update.dict().items():
-            if v is not None:
-                if k == "name":
-                    # Check if new name conflicts with existing label
-                    new_name = sanitize_string_input(v, max_length=50)
-                    if new_name.lower() != existing_label["name"].lower():
-                        conflict = labels_collection.find_one({
-                            "user_id": str(current_user.id),
-                            "name": new_name.lower(),
-                            "_id": {"$ne": object_id}
-                        })
-                        if conflict:
-                            raise HTTPException(
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                                detail=f"Label '{new_name}' already exists"
-                            )
-                    update_data[k] = new_name
-                elif k == "color":
-                    update_data[k] = sanitize_string_input(v, max_length=7)
-                elif k == "description":
-                    update_data[k] = sanitize_string_input(v, max_length=200)
-        
-        if not update_data:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No fields to update"
-            )
-        
-        # Add updated timestamp
-        update_data["updated_at"] = datetime.now(timezone.utc)
-        
-        # Update in database
-        result = labels_collection.update_one(
-            {"_id": object_id},
-            {"$set": update_data}
-        )
-        
-        if result.matched_count == 0:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Label not found"
-            )
-        
-        # Log update
-        log_data_access(
-            user_id=str(current_user.id),
-            resource_type="label",
-            action="update",
-            resource_id=label_id_sanitized,
-            ip_address=client_ip
-        )
-        
-        # Fetch and return updated label
-        updated_label = labels_collection.find_one({"_id": object_id})
-        updated_label["id"] = str(updated_label["_id"])
-        del updated_label["_id"]
-        
-        # Add task count
-        todos_collection = get_todos_collection()
-        task_count = todos_collection.count_documents({
-            "user_id": str(current_user.id),
-            "label_ids": updated_label["id"]
-        })
-        updated_label["task_count"] = task_count
-        
-        return LabelResponse(**updated_label)
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        log_security_event(
-            event_type="label_update_error",
-            user_id=str(current_user.id),
-            resource_id=label_id_sanitized,
-            status="failure",
-            ip_address=client_ip,
-            details={"error": str(e)[:200]}
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=sanitize_error_message(e, show_details=False)
-        )
-
-
-@router.delete(
-    "/{label_id}",
-    status_code=status.HTTP_200_OK,
-    summary="Delete Label"
-)
-async def delete_label(
-    label_id: str,
-    current_user = Depends(get_current_active_user)
-):
-    """
-    Delete a label
-    
-    Note: This does not delete tasks using the label, it only removes
-    the label from the user's label list. Tasks referencing this label
-    will need to be updated separately.
-    """
-    try:
-        labels_collection = get_labels_collection()
-        
-        # Sanitize and validate label_id
-        label_id_sanitized = sanitize_object_id(label_id)
-        
-        try:
-            object_id = ObjectId(label_id_sanitized)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid label ID format"
-            )
-        
-        # Find existing label
-        existing_label = labels_collection.find_one({"_id": object_id})
+        existing_label = crud_labels.get_label_by_id(db, label_id)
         
         if not existing_label:
             raise HTTPException(
@@ -425,10 +239,108 @@ async def delete_label(
         # Verify ownership
         require_resource_ownership(existing_label["user_id"], current_user)
         
-        # Delete from database
-        result = labels_collection.delete_one({"_id": object_id})
+        # Build update data
+        update_data = {}
+        update_dict = label_update.model_dump(exclude_unset=True)
+
+        if "name" in update_dict:
+            new_name = sanitize_string_input(update_dict["name"], max_length=50)
+            if new_name.lower() != existing_label["name"].lower():
+                conflict = crud_labels.get_label_by_name(db, str(current_user.id), new_name)
+                if conflict and str(conflict["_id"]) != label_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Label '{new_name}' already exists"
+                    )
+            update_data["name"] = new_name
+
+        if "color" in update_dict:
+            update_data["color"] = sanitize_string_input(update_dict["color"], max_length=7)
+        if "description" in update_dict:
+            update_data["description"] = sanitize_string_input(update_dict["description"], max_length=200)
+
+        if not update_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No fields to update"
+            )
         
-        if result.deleted_count == 0:
+        matched_count = crud_labels.update_label(db, label_id, update_data)
+        
+        if matched_count == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Label not found"
+            )
+        
+        # Log update
+        log_data_access(
+            user_id=str(current_user.id),
+            resource_type="label",
+            action="update",
+            resource_id=label_id,
+            ip_address=client_ip
+        )
+        
+        # Fetch and return updated label
+        updated_label = crud_labels.get_label_by_id(db, label_id)
+        if updated_label:
+            updated_label["id"] = str(updated_label["_id"])
+            task_count = crud_labels.count_tasks_with_label(db, str(current_user.id), updated_label["id"])
+            updated_label["task_count"] = task_count
+            return LabelResponse(**updated_label)
+        
+        raise HTTPException(status_code=500, detail="Could not retrieve updated label")
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        log_security_event(
+            event_type="label_update_error",
+            user_id=str(current_user.id),
+            resource_id=label_id,
+            status="failure",
+            ip_address=client_ip,
+            details={"error": str(e)[:200]}
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=sanitize_error_message(str(e), expose_details=False)
+        )
+
+
+@router.delete(
+    "/{label_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete Label"
+)
+async def delete_label(
+    label_id: str,
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
+):
+    """
+    Delete a label
+    
+    Note: This does not delete tasks using the label, it only removes
+    the label from the user's label list. Tasks referencing this label
+    will need to be updated separately.
+    """
+    try:
+        existing_label = crud_labels.get_label_by_id(db, label_id)
+        
+        if not existing_label:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Label with id {label_id} not found"
+            )
+        
+        # Verify ownership
+        require_resource_ownership(existing_label["user_id"], current_user)
+        
+        deleted_count = crud_labels.delete_label_by_id(db, label_id)
+        
+        if deleted_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Label with id {label_id} not found"
@@ -442,7 +354,7 @@ async def delete_label(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error deleting label: {e}")
+        logger.error(f"Error deleting label: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error deleting label: {str(e)}"

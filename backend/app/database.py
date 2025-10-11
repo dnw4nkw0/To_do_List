@@ -21,18 +21,17 @@ from dotenv import load_dotenv
 import os
 from typing import Optional
 
+from app.config import get_settings
+
 # ============================================================================
 # ENVIRONMENT CONFIGURATION
 # ============================================================================
 
-# Load environment variables from .env file
-# This ensures sensitive credentials are never hardcoded
-# NIST CSF: PR.AC-1 - Credentials management
-load_dotenv()
+settings = get_settings()
 
-# MongoDB Configuration from environment variables
-MONGODB_URI = os.getenv("MONGODB_URI")
-MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "todo_app")
+# MongoDB Configuration from settings
+MONGODB_URI = settings.MONGODB_URI
+MONGODB_DB_NAME = settings.MONGODB_DB_NAME
 
 # Validate required environment variables
 if not MONGODB_URI:

@@ -7,12 +7,17 @@ Handles calendar-related endpoints including:
 - Calendar visualization support
 """
 
+import logging
 from fastapi import APIRouter, HTTPException, Depends
 from datetime import datetime, timedelta, date, timezone
 from typing import Optional
 
 # Import database functions
-from app.database import get_todos_collection
+from app.database import get_database
+from pymongo.database import Database
+
+# Import CRUD operations
+from app.crud import calendar as crud_calendar
 
 # Import models
 from app.models import (
@@ -26,6 +31,9 @@ from app.auth import get_current_active_user
 
 router = APIRouter(prefix="/api/calendar", tags=["Calendar"])
 
+# Configure logger
+logger = logging.getLogger(__name__)
+
 
 # ============================================================================
 # CALENDAR ENDPOINTS
@@ -38,7 +46,8 @@ router = APIRouter(prefix="/api/calendar", tags=["Calendar"])
 )
 async def get_14_day_calendar(
     start_date: Optional[date] = None,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
 ):
     """
     Get todos organized by day for a 14-day period
@@ -54,82 +63,59 @@ async def get_14_day_calendar(
     Used for the calendar visualization with colored dots.
     """
     try:
-        todos_collection = get_todos_collection()
-        
         # Default to today if no start date provided
         if start_date is None:
             start_date = date.today()
         
         # Calculate end date (14 days from start)
-        end_date = start_date + timedelta(days=13)
+        end_date = start_date + timedelta(days=14) # Use 14 to get a lt range
         
         # Convert to datetime for MongoDB query
         start_datetime = datetime.combine(start_date, datetime.min.time())
-        end_datetime = datetime.combine(end_date, datetime.max.time())
+        end_datetime = datetime.combine(end_date, datetime.min.time())
         
-        # Query todos in date range
-        query = {
-            "user_id": str(current_user.id),
-            "due_date": {
-                "$gte": start_datetime,
-                "$lte": end_datetime
-            }
-        }
-        
-        todos = list(todos_collection.find(query).sort("due_date", 1))
+        todos = crud_calendar.get_tasks_due_in_date_range(
+            db, str(current_user.id), start_datetime, end_datetime
+        )
         
         # Organize todos by date
-        days_data = []
-        current_date = start_date
-        total_tasks = 0
-        
+        days_data = {}
         for i in range(14):
-            day_start = datetime.combine(current_date, datetime.min.time())
-            day_end = datetime.combine(current_date, datetime.max.time())
-            
-            # Filter todos for this specific day
-            day_todos = [
-                todo for todo in todos
-                if day_start <= todo.get("due_date", datetime.min) <= day_end
-            ]
-            
-            # Format todos
-            formatted_todos = []
-            completed_count = 0
-            
-            for todo in day_todos:
-                # Create a copy to avoid modifying the original
-                todo_copy = todo.copy()
-                todo_copy["id"] = str(todo_copy["_id"])
-                del todo_copy["_id"]
-                if todo_copy.get("due_date"):
-                    todo_copy["due_date"] = todo_copy["due_date"].date()
+            current_date = start_date + timedelta(days=i)
+            days_data[current_date.isoformat()] = {
+                "date": current_date.isoformat(),
+                "tasks": [],
+                "task_count": 0,
+                "completed_count": 0
+            }
+
+        total_tasks = 0
+        for todo in todos:
+            due_date_iso = todo.get("due_date").date().isoformat()
+            if due_date_iso in days_data:
+                todo["id"] = str(todo["_id"])
+                if todo.get("due_date"):
+                    todo["due_date"] = todo["due_date"].date()
                 
-                if todo_copy.get("completed"):
-                    completed_count += 1
-                
-                formatted_todos.append(TodoResponse(**todo_copy))
-            
-            # Add day data
-            days_data.append(CalendarDayResponse(
-                date=current_date.isoformat(),
-                tasks=formatted_todos,
-                task_count=len(day_todos),
-                completed_count=completed_count
-            ))
-            
-            total_tasks += len(day_todos)
-            current_date += timedelta(days=1)
+                formatted_todo = TodoResponse(**todo)
+                days_data[due_date_iso]["tasks"].append(formatted_todo)
+                days_data[due_date_iso]["task_count"] += 1
+                if todo.get("completed"):
+                    days_data[due_date_iso]["completed_count"] += 1
+                total_tasks += 1
         
+        # Convert dict to list of CalendarDayResponse
+        days_list = [CalendarDayResponse(**day_data) for day_data in days_data.values()]
+
         return CalendarRangeResponse(
             start_date=start_date.isoformat(),
-            end_date=end_date.isoformat(),
-            days=days_data,
+            end_date=(start_date + timedelta(days=13)).isoformat(),
+            days=days_list,
             total_tasks=total_tasks
         )
         
     except Exception as e:
-        print(f"Error fetching calendar data: {e}")
+        logger.error(f"Error fetching calendar data: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching calendar data: {str(e)}"
@@ -143,7 +129,8 @@ async def get_14_day_calendar(
 )
 async def get_day_tasks(
     date_param: date,
-    current_user = Depends(get_current_active_user)
+    current_user = Depends(get_current_active_user),
+    db: Database = Depends(get_database)
 ):
     """
     Get all tasks for a specific day
@@ -151,26 +138,8 @@ async def get_day_tasks(
     Used when user clicks on a day in the calendar to expand and see details.
     """
     try:
-        todos_collection = get_todos_collection()
-        
-        # Convert to datetime range for the entire day
         day_start = datetime.combine(date_param, datetime.min.time())
-        day_end = datetime.combine(date_param, datetime.max.time())
-        
-        # Query todos for this day
-        query = {
-            "user_id": str(current_user.id),
-            "due_date": {
-                "$gte": day_start,
-                "$lte": day_end
-            }
-        }
-        
-        todos = list(todos_collection.find(query).sort([
-            ("completed", 1),  # Show incomplete first
-            ("priority", -1),  # Then by priority (high to low)
-            ("created_at", -1)  # Then by creation time
-        ]))
+        todos = crud_calendar.get_tasks_for_day(db, str(current_user.id), day_start)
         
         # Format todos
         formatted_todos = []
@@ -197,7 +166,7 @@ async def get_day_tasks(
         )
         
     except Exception as e:
-        print(f"Error fetching day tasks: {e}")
+        logger.error(f"Error fetching day tasks: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching day tasks: {str(e)}"

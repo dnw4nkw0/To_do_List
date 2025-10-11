@@ -25,24 +25,16 @@ from fastapi.security import OAuth2PasswordBearer
 from bson import ObjectId
 import os
 
-from app.database import get_users_collection
+from app.database import get_database
+from pymongo.database import Database
 from app.models import TokenData, UserInDB
+from app.crud import users as crud_users
+from app.config import get_settings
 
 # ============================================================================
 # SECURITY CONFIGURATION
 # ============================================================================
-
-# Secret key for JWT encoding/decoding
-# In production, this should be a strong, randomly generated key
-# stored securely in environment variables
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-this-in-production-use-openssl-rand-hex-32")
-
-# Algorithm used for JWT encoding
-ALGORITHM = "HS256"
-
-# Access token expiration time (30 days)
-# Adjust based on security requirements
-ACCESS_TOKEN_EXPIRE_MINUTES = 43200  # 30 days
+settings = get_settings()
 
 # Password hashing context using bcrypt
 # bcrypt is designed for password hashing - computationally expensive
@@ -132,7 +124,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     
     # Add expiration and issued-at timestamps to the payload
     to_encode.update({
@@ -141,7 +133,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     })
     
     # Encode the JWT token
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     
     return encoded_jwt
 
@@ -166,7 +158,7 @@ def decode_access_token(token: str) -> Optional[TokenData]:
     try:
         # Decode the JWT token
         # This automatically validates signature and expiration
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         
         # Extract user information from payload
         username: str = payload.get("sub")
@@ -193,11 +185,12 @@ def decode_access_token(token: str) -> Optional[TokenData]:
 # USER AUTHENTICATION FUNCTIONS
 # ============================================================================
 
-def authenticate_user(username: str, password: str) -> Optional[UserInDB]:
+def authenticate_user(db: Database, username: str, password: str) -> Optional[UserInDB]:
     """
     Authenticate a user with username and password
     
     Args:
+        db: The database session
         username: Username or email
         password: Plain text password
         
@@ -213,17 +206,11 @@ def authenticate_user(username: str, password: str) -> Optional[UserInDB]:
     NIST CSF: PR.AC-7 - User authentication and authorization
     """
     try:
-        users_collection = get_users_collection()
-        
         # Look up user by username or email
-        # Case-insensitive search for better user experience
-        user_doc = users_collection.find_one({
-            "$or": [
-                {"username": username.lower()},
-                {"email": username.lower()}
-            ]
-        })
-        
+        user_doc = crud_users.get_user_by_username(db, username.lower())
+        if not user_doc:
+            user_doc = crud_users.get_user_by_email(db, username.lower())
+
         # User not found
         if not user_doc:
             return None
@@ -240,7 +227,7 @@ def authenticate_user(username: str, password: str) -> Optional[UserInDB]:
         user_doc["_id"] = str(user_doc["_id"])
         
         # Update last login timestamp
-        users_collection.update_one(
+        db.users.update_one(
             {"_id": ObjectId(user_doc["_id"])},
             {"$set": {"last_login": datetime.now(timezone.utc)}}
         )
@@ -253,7 +240,7 @@ def authenticate_user(username: str, password: str) -> Optional[UserInDB]:
         return None
 
 
-async def get_current_user(token: str = Depends(oauth2_scheme)) -> UserInDB:
+async def get_current_user(token: str = Depends(oauth2_scheme), db: Database = Depends(get_database)) -> UserInDB:
     """
     Get the current authenticated user from JWT token
     
@@ -296,10 +283,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> UserInDB:
             raise credentials_exception
         
         # Retrieve user from database
-        users_collection = get_users_collection()
-        user_doc = users_collection.find_one({
-            "_id": ObjectId(token_data.user_id)
-        })
+        user_doc = crud_users.get_user_by_id(db, token_data.user_id)
         
         # User not found in database
         if user_doc is None:
@@ -312,8 +296,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> UserInDB:
                 detail="User account is inactive"
             )
         
-        # Convert ObjectId to string
-        user_doc["_id"] = str(user_doc["_id"])
+        # Convert ObjectId to string and map _id to id
+        user_id = str(user_doc["_id"])
+        user_doc["_id"] = user_id
+        user_doc["id"] = user_id  # Ensure id field is set
         
         # Return user object
         return UserInDB(**user_doc)

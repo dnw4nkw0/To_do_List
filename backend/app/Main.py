@@ -22,11 +22,17 @@ NIST CSF Compliance:
 - RS.CO-3: Information shared according to response plans
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from contextlib import asynccontextmanager
 import os
 import logging
+import time
 
 # Import database functions
 from app.database import (
@@ -37,11 +43,83 @@ from app.database import (
 # Import routers
 from app.routers import health, auth, todos, labels, calendar, stats
 
-# Configure logging
+# Import config
+from app.config import get_settings
+
+# Import rate limiter
+from app.rate_limiter import rate_limiter
+
+# Configure structured logging
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format='%(asctime)s - %(name)s - %(levelname)s - [%(filename)s:%(lineno)d] - %(message)s'
 )
+logger = logging.getLogger(__name__)
+
+# Get settings
+settings = get_settings()
+
+
+# ============================================================================
+# LIFESPAN EVENTS (Modern FastAPI approach)
+# ============================================================================
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Modern lifespan context manager for startup and shutdown events
+    
+    Tasks on startup:
+    - Validate configuration
+    - Test MongoDB connection
+    - Initialize database indexes
+    - Display startup information
+    
+    Tasks on shutdown:
+    - Close database connections
+    - Cleanup resources
+    
+    NIST CSF: PR.IP-1 - Baseline configuration
+    NIST CSF: PR.IP-3 - Configuration change control
+    """
+    # STARTUP
+    print("=" * 60)
+    print("🚀 Starting To-Do List API v2.0.0")
+    print("=" * 60)
+    
+    # Validate critical configuration
+    if settings.SECRET_KEY == "your-secret-key-change-this-in-production-use-openssl-rand-hex-32":
+        print("⚠️  SECURITY WARNING: Using default SECRET_KEY!")
+        print("   Generate a secure key: openssl rand -hex 32")
+        if settings.ENVIRONMENT == "production":
+            raise RuntimeError("Cannot start in production with default SECRET_KEY")
+    
+    # Test and initialize database connection
+    connection_success = test_connection()
+    
+    if connection_success:
+        print("✅ All systems ready!")
+    else:
+        print("⚠️  Warning: Database connection failed")
+        print("   The API will start but database operations will fail")
+    
+    print("=" * 60)
+    print(f"📚 API Documentation: http://127.0.0.1:8000/docs")
+    print(f"📖 Alternative Docs: http://127.0.0.1:8000/redoc")
+    print(f"🔒 Environment: {settings.ENVIRONMENT}")
+    print("=" * 60)
+    
+    yield  # Application runs here
+    
+    # SHUTDOWN
+    print("\n" + "=" * 60)
+    print("👋 Shutting down To-Do List API...")
+    
+    # Close database connection
+    close_connection()
+    
+    print("✅ Cleanup completed")
+    print("=" * 60)
 
 
 # ============================================================================
@@ -54,6 +132,7 @@ app = FastAPI(
     version="2.0.0",
     docs_url="/docs",  # Swagger UI
     redoc_url="/redoc",  # ReDoc
+    lifespan=lifespan,  # Modern lifespan event handling
     # NIST CSF: ID.AM-1 - Asset management
 )
 
@@ -65,12 +144,19 @@ app = FastAPI(
 # CORS (Cross-Origin Resource Sharing) allows the frontend to communicate with the backend
 # NIST CSF: PR.AC-3 - Remote access management
 
-# Get allowed origins from environment variable or use default
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+# Add GZip compression for responses > 1000 bytes
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+# Add Trusted Host middleware (prevent host header attacks)
+if settings.ENVIRONMENT == "production":
+    app.add_middleware(
+        TrustedHostMiddleware, 
+        allowed_hosts=settings.ALLOWED_HOSTS
+    )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,  # Frontend URLs
+    allow_origins=settings.CORS_ORIGINS,  # Frontend URLs
     allow_credentials=True,  # Allow cookies and authentication headers
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # Allowed HTTP methods
     allow_headers=[
@@ -93,94 +179,105 @@ app.add_middleware(
 # ============================================================================
 
 @app.middleware("http")
-async def add_security_headers(request, call_next):
+async def security_and_monitoring_middleware(request: Request, call_next):
     """
-    Add security headers to all responses
+    Comprehensive security headers, rate limiting, and request monitoring
     
-    Headers added:
-    - X-Content-Type-Options: Prevent MIME sniffing
-    - X-Frame-Options: Prevent clickjacking
-    - X-XSS-Protection: Enable XSS filtering
-    - Strict-Transport-Security: Enforce HTTPS
-    - Content-Security-Policy: Prevent XSS and injection attacks
+    Security Features:
+    - Security headers (OWASP recommendations)
+    - Request size validation
+    - Rate limiting integration
+    - Request/response timing
+    - Error sanitization
     
     NIST CSF: PR.DS-2 - Data-in-transit protection
+    Google SRE: Observability and security-in-depth
     """
-    response = await call_next(request)
+    start_time = time.time()
+    request_id = f"{time.time()}-{id(request)}"
     
-    # Prevent MIME type sniffing
+    # Get client IP for rate limiting
+    client_ip = request.client.host if request.client else "unknown"
+    
+    # Check request size (prevent DoS via large payloads)
+    content_length = request.headers.get("content-length")
+    if content_length and int(content_length) > 10_000_000:  # 10MB limit
+        logger.warning(f"Request too large from {client_ip}: {content_length} bytes")
+        return JSONResponse(
+            status_code=413,
+            content={"error": "Request entity too large", "max_size": "10MB"}
+        )
+    
+    # Rate limiting check (skip for health endpoints and if disabled)
+    if settings.RATE_LIMIT_ENABLED and not request.url.path.startswith("/health") and not request.url.path == "/":
+        endpoint_type = "api_general"
+        if "login" in request.url.path:
+            endpoint_type = "login"
+        elif "register" in request.url.path:
+            endpoint_type = "register"
+        elif "search" in request.url.path:
+            endpoint_type = "search"
+        
+        allowed, message = rate_limiter.check_rate_limit(client_ip, endpoint_type)
+        if not allowed:
+            logger.warning(f"Rate limit exceeded for {client_ip} on {request.url.path}")
+            return JSONResponse(
+                status_code=429,
+                content={"error": "Too many requests", "message": message},
+                headers={"Retry-After": "60"}
+            )
+    
+    # Process request
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        logger.error(f"Request {request_id} failed: {str(e)}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Internal server error", "request_id": request_id}
+        )
+    
+    # Add security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
-    
-    # Prevent clickjacking attacks
     response.headers["X-Frame-Options"] = "DENY"
-    
-    # Enable XSS protection
     response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     
-    # Enforce HTTPS (only in production)
-    if os.getenv("ENVIRONMENT") == "production":
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    # HSTS in production
+    if settings.ENVIRONMENT == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
     
-    # Content Security Policy
-    response.headers["Content-Security-Policy"] = "default-src 'self'"
+    # Enhanced CSP
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: https:; "
+        "font-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none';"
+    )
     
-    # Remove server header to avoid exposing server details
+    # Remove server header
     if "server" in response.headers:
         del response.headers["server"]
     
+    # Add request ID for tracing
+    response.headers["X-Request-ID"] = request_id
+    
+    # Log request timing
+    process_time = time.time() - start_time
+    response.headers["X-Process-Time"] = str(round(process_time, 4))
+    
+    logger.info(
+        f"Request: {request.method} {request.url.path} | "
+        f"Status: {response.status_code} | "
+        f"Time: {process_time:.4f}s | "
+        f"IP: {client_ip}"
+    )
+    
     return response
-
-
-# ============================================================================
-# STARTUP AND SHUTDOWN EVENTS
-# ============================================================================
-
-@app.on_event("startup")
-async def startup_event():
-    """
-    Initialize application on startup
-    
-    Tasks:
-    - Test MongoDB connection
-    - Initialize database indexes
-    - Display startup information
-    
-    NIST CSF: PR.IP-1 - Baseline configuration
-    """
-    print("=" * 60)
-    print("🚀 Starting To-Do List API v2.0.0")
-    print("=" * 60)
-    
-    # Test and initialize database connection
-    connection_success = test_connection()
-    
-    if connection_success:
-        print("✅ All systems ready!")
-    else:
-        print("⚠️  Warning: Database connection failed")
-        print("   The API will start but database operations will fail")
-    
-    print("=" * 60)
-    print(f"📚 API Documentation: http://127.0.0.1:8000/docs")
-    print(f"📖 Alternative Docs: http://127.0.0.1:8000/redoc")
-    print("=" * 60)
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """
-    Cleanup on application shutdown
-    
-    NIST CSF: PR.IP-3 - Configuration change control
-    """
-    print("\n" + "=" * 60)
-    print("👋 Shutting down To-Do List API...")
-    
-    # Close database connection
-    close_connection()
-    
-    print("✅ Cleanup completed")
-    print("=" * 60)
 
 
 # ============================================================================
@@ -210,31 +307,67 @@ app.include_router(stats.router)
 
 
 # ============================================================================
-# ERROR HANDLERS
+# GLOBAL EXCEPTION HANDLERS
 # ============================================================================
 
-@app.exception_handler(404)
-async def not_found_handler(request, exc):
-    """Handle 404 errors"""
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """
+    Handle Pydantic validation errors with detailed feedback
+    
+    OWASP: Proper error handling prevents information disclosure
+    """
+    logger.warning(f"Validation error on {request.url.path}: {exc.errors()}")
     return JSONResponse(
-        status_code=404,
+        status_code=422,
         content={
-            "error": "Not Found",
-            "message": "The requested resource was not found",
-            "path": str(request.url)
+            "error": "Validation Error",
+            "message": "Invalid request data",
+            "details": exc.errors() if settings.ENVIRONMENT == "development" else "Please check your input"
         }
     )
 
 
-@app.exception_handler(500)
-async def internal_error_handler(request, exc):
-    """Handle 500 errors"""
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """
+    Handle HTTP exceptions with consistent format
+    
+    NIST CSF: RS.CO-3 - Information shared according to response plans
+    """
+    logger.warning(f"HTTP {exc.status_code} on {request.url.path}: {exc.detail}")
+    
+    # Don't expose internal details in production
+    detail = exc.detail if settings.ENVIRONMENT == "development" else "An error occurred"
+    
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": exc.detail if exc.status_code < 500 else "Internal Server Error",
+            "message": detail,
+            "status_code": exc.status_code
+        }
+    )
+
+
+@app.exception_handler(Exception)
+async def general_exception_handler(request: Request, exc: Exception):
+    """
+    Catch-all handler for unexpected exceptions
+    
+    Security: Never expose stack traces or internal details in production
+    """
+    logger.error(
+        f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}",
+        exc_info=True
+    )
+    
     return JSONResponse(
         status_code=500,
         content={
             "error": "Internal Server Error",
-            "message": "An unexpected error occurred",
-            "detail": "Please try again later or contact support"
+            "message": "An unexpected error occurred. Please try again later.",
+            "detail": str(exc) if settings.ENVIRONMENT == "development" else None
         }
     )
 

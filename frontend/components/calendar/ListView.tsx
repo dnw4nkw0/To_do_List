@@ -14,6 +14,7 @@ import EditTaskModal from '@/components/todo/EditTaskModal';
 import SearchBar from '@/components/search/SearchBar';
 import type { Todo, Label } from '@/types';
 import { searchTasks, getSearchStats } from '@/lib/utils/search';
+import { getPriorityOption } from '@/lib/constants/priorities';
 
 interface GroupedTasks {
   date: string;
@@ -536,6 +537,26 @@ const ListView: React.FC<ListViewProps> = ({ onTaskUpdate, statusFilter = null, 
                         {task.title}
                       </h4>
 
+                      {/* Priority Badge */}
+                      {task.priority && (() => {
+                        const priorityOption = getPriorityOption(task.priority);
+                        if (!priorityOption) return null;
+                        return (
+                          <span 
+                            className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-semibold border-2"
+                            style={{
+                              backgroundColor: 'transparent',
+                              borderColor: priorityOption.color,
+                              color: priorityOption.color
+                            }}
+                            title={`Priority: ${priorityOption.label}`}
+                          >
+                            <span>{priorityOption.icon}</span>
+                            {priorityOption.label}
+                          </span>
+                        );
+                      })()}
+                      
                       {/* Label Badges */}
                       {task.label_ids && task.label_ids.length > 0 && (
                         <div className="flex flex-wrap gap-1">
