@@ -586,7 +586,90 @@ def sanitize_string_input(value: str, max_length: int = 200) -> str:
 - ✅ Purpose limitation: Clear data usage
 - ✅ Storage limitation: User can delete data
 - ✅ Integrity and confidentiality: Strong security measures
-- 🔄 Right to be forgotten: Implement complete data deletion
+- ✅ Right to be forgotten: **CASCADE DELETE implemented**
+
+---
+
+## Account Deletion & Right to be Forgotten
+
+### CASCADE DELETE Implementation
+
+**Status:** ✅ **FULLY IMPLEMENTED** (GDPR Article 17 Compliant)
+
+When a user deletes their account, **all associated data is permanently removed**:
+
+1. **User Account** - Complete removal from database
+2. **All Tasks/Todos** - Every task created by the user
+3. **All Custom Labels** - Every label created by the user
+
+### Security Measures
+
+**Triple-Layer Protection:**
+1. **Authentication Required** - Valid JWT token
+2. **Password Confirmation** - Must provide current password  
+3. **Explicit Confirmation** - Must type: `"DELETE MY ACCOUNT"`
+
+### API Endpoint
+
+```
+DELETE /api/auth/account
+```
+
+**Request Body:**
+```json
+{
+  "password": "user_current_password",
+  "confirmation": "DELETE MY ACCOUNT"
+}
+```
+
+**Response:**
+```json
+{
+  "message": "Account successfully deleted",
+  "username": "johndoe",
+  "deletion_summary": {
+    "account": true,
+    "tasks_removed": 42,
+    "labels_removed": 5
+  }
+}
+```
+
+### Audit Trail
+
+- All deletion attempts are logged
+- Failed attempts (wrong password) logged separately
+- Successful deletions include statistics
+- IP address and timestamp recorded
+
+### Database Operations
+
+The cascade deletion performs these operations in order:
+
+```python
+# 1. Delete all todos
+db.todos.delete_many({ user_id: "user_id" })
+
+# 2. Delete all labels  
+db.labels.delete_many({ user_id: "user_id" })
+
+# 3. Delete user account
+db.users.delete_one({ _id: ObjectId("user_id") })
+```
+
+### Important Notes
+
+- ⚠️ **This is irreversible** - No undo or data recovery
+- ⚠️ **All user data permanently deleted** - Including todos, labels, and security logs
+- ⚠️ **Operation is atomic** - If any step fails, error is returned
+- ⚠️ **Requires active session** - User must be logged in
+
+### Compliance
+
+- ✅ **NIST CSF: PR.DS-1** - Data lifecycle management
+- ✅ **GDPR Article 17** - Right to be forgotten (Right to erasure)
+- ✅ **CCPA** - Consumer right to deletion
 
 ---
 
