@@ -29,6 +29,7 @@ import apiClient from '@/lib/api/client';
 import { searchTasks, getSearchStats } from '@/lib/utils/search';
 
 type ViewMode = 'calendar' | 'list';
+type StatusFilter = 'all' | 'completed' | 'pending' | null;
 
 function DashboardPage() {
   // ========== STATE ==========
@@ -46,6 +47,7 @@ function DashboardPage() {
   const [editingTask, setEditingTask] = useState<Todo | null>(null);
   const [labels, setLabels] = useState<Label[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(null);
   
   const { user, logout } = useAuth();
 
@@ -172,6 +174,14 @@ function DashboardPage() {
   const handleTaskUpdate = () => {
     setRefreshKey(prev => prev + 1);
     setSelectedDay(null);
+  };
+
+  /**
+   * Handle stat card click - switch to list view and apply filter
+   */
+  const handleStatCardClick = (filter: StatusFilter) => {
+    setViewMode('list');
+    setStatusFilter(filter);
   };
 
   /**
@@ -392,13 +402,13 @@ function DashboardPage() {
         boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
       }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-4">
             {/* Title Section */}
             <div>
-              <h1 className="text-4xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
+              <h1 className="text-3xl sm:text-4xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
                 🌌 To-Do List
               </h1>
-              <p className="mt-1 text-xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
+              <p className="mt-1 text-lg sm:text-xl font-modak" style={{ color: 'var(--foreground)', fontFamily: 'var(--font-modak)' }}>
                 <Highlighter action="highlight" color="var(--primary)">
                   Welcome back
                 </Highlighter>, <span style={{ color: 'var(--primary)' }}>
@@ -408,7 +418,7 @@ function DashboardPage() {
             </div>
             
             {/* Actions Section */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
               {/* View Toggle - Cosmic Style */}
               <div className="flex rounded-lg p-1" 
                    style={{ 
@@ -449,16 +459,19 @@ function DashboardPage() {
                 </RippleButton>
               </div>
 
-              {/* Actions Menu - Combines Add Task, Labels, Profile, and Logout */}
-              <HeaderMenu
-                onAddTask={() => setShowAddTask(true)}
-                onManageLabels={() => setShowLabelManager(true)}
-                onMyProfile={() => setShowProfile(true)}
-                onLogout={logout}
-              />
+              {/* Right side controls */}
+              <div className="flex items-center gap-3">
+                {/* Actions Menu - Combines Add Task, Labels, Profile, and Logout */}
+                <HeaderMenu
+                  onAddTask={() => setShowAddTask(true)}
+                  onManageLabels={() => setShowLabelManager(true)}
+                  onMyProfile={() => setShowProfile(true)}
+                  onLogout={logout}
+                />
 
-              {/* Theme Toggle */}
-              <ThemeToggle />
+                {/* Theme Toggle */}
+                <ThemeToggle />
+              </div>
             </div>
           </div>
         </div>
@@ -521,7 +534,12 @@ Happy organizing! 📝✨`}
               borderWidth={2}
               duration={10}
             >
-              <div className="p-6" style={{ background: 'var(--card-bg)' }}>
+              <button
+                onClick={() => handleStatCardClick('all')}
+                className="w-full p-6 text-left transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                style={{ background: 'var(--card-bg)' }}
+                title="Click to view all tasks"
+              >
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm" style={{ color: 'var(--gray-600)' }}>Total Tasks</p>
@@ -540,7 +558,7 @@ Happy organizing! 📝✨`}
                     </svg>
                   </div>
                 </div>
-              </div>
+              </button>
             </ShineBorder>
 
             <ShineBorder
@@ -549,7 +567,12 @@ Happy organizing! 📝✨`}
               borderWidth={2}
               duration={12}
             >
-              <div className="p-6" style={{ background: 'var(--card-bg)' }}>
+              <button
+                onClick={() => handleStatCardClick('completed')}
+                className="w-full p-6 text-left transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                style={{ background: 'var(--card-bg)' }}
+                title="Click to view completed tasks"
+              >
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm" style={{ color: 'var(--gray-600)' }}>Completed</p>
@@ -568,7 +591,7 @@ Happy organizing! 📝✨`}
                     </svg>
                   </div>
                 </div>
-              </div>
+              </button>
             </ShineBorder>
 
             <ShineBorder
@@ -577,7 +600,12 @@ Happy organizing! 📝✨`}
               borderWidth={3}
               duration={10}
             >
-              <div className="p-6" style={{ background: 'var(--card-bg)' }}>
+              <button
+                onClick={() => handleStatCardClick('pending')}
+                className="w-full p-6 text-left transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                style={{ background: 'var(--card-bg)' }}
+                title="Click to view pending tasks"
+              >
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm" style={{ color: 'var(--gray-600)' }}>Pending</p>
@@ -596,7 +624,7 @@ Happy organizing! 📝✨`}
                     </svg>
                   </div>
                 </div>
-              </div>
+              </button>
             </ShineBorder>
           </div>
 
@@ -679,7 +707,12 @@ Happy organizing! 📝✨`}
                 </div>
               </>
             ) : (
-              <ListView key={refreshKey} />
+              <ListView 
+                key={refreshKey} 
+                onTaskUpdate={handleTaskUpdate}
+                statusFilter={statusFilter}
+                onClearFilter={() => setStatusFilter(null)}
+              />
             )}
           </div>
         </div>

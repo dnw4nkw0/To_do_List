@@ -23,7 +23,15 @@ interface GroupedTasks {
   isPast: boolean;
 }
 
-export default function ListView() {
+export type StatusFilter = 'all' | 'completed' | 'pending' | null;
+
+export interface ListViewProps {
+  onTaskUpdate?: () => void;
+  statusFilter?: StatusFilter;
+  onClearFilter?: () => void;
+}
+
+const ListView: React.FC<ListViewProps> = ({ onTaskUpdate, statusFilter = null, onClearFilter }) => {
   const [groupedTasks, setGroupedTasks] = useState<GroupedTasks[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,10 +57,21 @@ export default function ListView() {
     }
   };
 
-  // Filter tasks based on search query
+  // Filter tasks based on search query and status filter
   const filteredTasks = useMemo(() => {
-    return searchTasks(allTasks, searchQuery, labels);
-  }, [allTasks, searchQuery, labels]);
+    let tasks = searchTasks(allTasks, searchQuery, labels);
+    
+    // Apply status filter
+    if (statusFilter && statusFilter !== 'all') {
+      if (statusFilter === 'completed') {
+        tasks = tasks.filter(task => task.status === 'completed');
+      } else if (statusFilter === 'pending') {
+        tasks = tasks.filter(task => task.status === 'pending' || task.status === 'in_progress');
+      }
+    }
+    
+    return tasks;
+  }, [allTasks, searchQuery, labels, statusFilter]);
 
   // Re-group tasks when filtered tasks change
   useEffect(() => {
@@ -166,6 +185,11 @@ export default function ListView() {
       
       // Refresh the task list
       await fetchAllTasks();
+      
+      // Notify parent component to refresh stats
+      if (onTaskUpdate) {
+        onTaskUpdate();
+      }
     } catch (err: any) {
       if (process.env.NODE_ENV === 'development') {
         console.error('Failed to update task:', {
@@ -230,6 +254,101 @@ export default function ListView() {
           </p>
         )}
       </div>
+
+      {/* Active Filter Indicator */}
+      {statusFilter && statusFilter !== 'all' && (
+        <div 
+          className="flex items-center justify-between p-4 rounded-lg"
+          style={{ 
+            background: statusFilter === 'completed' ? 'var(--success-light)' : 'var(--accent-light)',
+            border: `2px solid ${statusFilter === 'completed' ? 'var(--success)' : 'var(--accent)'}`
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <div 
+              className="w-10 h-10 rounded-full flex items-center justify-center"
+              style={{ 
+                background: statusFilter === 'completed' ? 'var(--success)' : 'var(--accent)',
+                color: 'white'
+              }}
+            >
+              {statusFilter === 'completed' ? (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              )}
+            </div>
+            <div>
+              <p className="font-semibold" style={{ color: 'var(--foreground)' }}>
+                {statusFilter === 'completed' ? 'Completed Tasks' : 'Pending Tasks'}
+              </p>
+              <p className="text-sm" style={{ color: 'var(--gray-600)' }}>
+                Showing {filteredTasks.length} {statusFilter} task{filteredTasks.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+          </div>
+          {onClearFilter && (
+            <button
+              onClick={onClearFilter}
+              className="px-4 py-2 rounded-lg font-medium transition-all hover:opacity-80"
+              style={{ 
+                background: statusFilter === 'completed' ? 'var(--success)' : 'var(--accent)',
+                color: 'white'
+              }}
+            >
+              Clear Filter
+            </button>
+          )}
+        </div>
+      )}
+
+      {statusFilter === 'all' && (
+        <div 
+          className="flex items-center justify-between p-4 rounded-lg"
+          style={{ 
+            background: 'var(--accent-light)',
+            border: '2px solid var(--accent)'
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <div 
+              className="w-10 h-10 rounded-full flex items-center justify-center"
+              style={{ 
+                background: 'var(--accent)',
+                color: 'white'
+              }}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              </svg>
+            </div>
+            <div>
+              <p className="font-semibold" style={{ color: 'var(--foreground)' }}>
+                All Tasks
+              </p>
+              <p className="text-sm" style={{ color: 'var(--gray-600)' }}>
+                Showing all {filteredTasks.length} task{filteredTasks.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+          </div>
+          {onClearFilter && (
+            <button
+              onClick={onClearFilter}
+              className="px-4 py-2 rounded-lg font-medium transition-all hover:opacity-80"
+              style={{ 
+                background: 'var(--accent)',
+                color: 'white'
+              }}
+            >
+              Clear Filter
+            </button>
+          )}
+        </div>
+      )}
 
       {/* No Search Results Warning */}
       {hasNoSearchResults && (
@@ -522,14 +641,24 @@ export default function ListView() {
           onTaskUpdated={() => {
             fetchAllTasks();
             setEditingTask(null);
+            // Notify parent component to refresh stats
+            if (onTaskUpdate) {
+              onTaskUpdate();
+            }
           }}
           onTaskDeleted={() => {
             fetchAllTasks();
             setEditingTask(null);
+            // Notify parent component to refresh stats
+            if (onTaskUpdate) {
+              onTaskUpdate();
+            }
           }}
         />
       )}
     </div>
   );
-}
+};
+
+export default ListView;
 
